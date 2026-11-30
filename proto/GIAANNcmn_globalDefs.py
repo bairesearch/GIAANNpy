@@ -90,6 +90,8 @@ if(useInference):
 		inferenceUseNextTokenPredictionsOrTargetsToActivateNextColumnFeatures = False	#default: False	#orig: False	#False: use current target (default top-1 accuracy measurement)
 	elif(useAutoresearch):
 		inferenceUseNextTokenPredictionsOrTargetsToActivateNextColumnFeatures = False	#default: False
+	elif(useDrawNetworkIndependently):
+		inferenceUseNextTokenPredictionsOrTargetsToActivateNextColumnFeatures = False	#mandatory: False
 	elif(useTrainDuringInference):
 		inferenceUseNextTokenPredictionsOrTargetsToActivateNextColumnFeatures = False	#mandatory: False
 	if(useDefaultsV2):
@@ -197,7 +199,7 @@ elif(useDefault):
 	trainMaxSequences = 5000	#dev: 5000, 200000, 1000000 	#default: 5000	  #adjust as needed	#max sequences for train
 	databaseFolderBase = databaseFolderBaseSSD
 elif(useBenchmark):
-	trainMaxSequences = 1000000	#10000, 100000, 400000, 800000, 1600000	#5000, 200000, 1000000
+	trainMaxSequences = 1600000	#10000, 100000, 400000, 800000, 1600000	#5000, 200000, 1000000
 	databaseFolderBase = databaseFolderBaseSSD
 elif(useAutoresearch):
 	trainMaxSequences = 50000	#5000
@@ -205,7 +207,8 @@ elif(useAutoresearch):
 	databaseFolderBase = databaseFolderBaseSSD
 elif(useDrawNetworkIndependently):
 	trainMaxSequences = 0	#not used
-	databaseFolderBase = databaseFolderBaseLocal
+	databaseFolderBase = databaseFolderBaseSSD
+	databaseNameBase = "databaseOscar1000-numSeedTokensInference8-useDefaultsV2-inferenceLeakyIntegrateAndFire-sentencePredictionsFalse"
 elif(useTrainDuringInference):
 	trainMaxSequences = 5000	#slow execution	#5000, 200000
 	databaseFolderBase = databaseFolderBaseSSD
@@ -515,32 +518,23 @@ predictionEnsureConnectedToPreviousPrediction = True	#default: True	#ensure ever
 predictionEnsureConnectedToPreviousPredictionStrict = True	#default: False #orig: True	#True: predictions must flow from features and column of same name as currently selected token, False: predictions must flow from features of the same name as the currently selected token.
 
 
-#inference upgrades;
-
+#inference upgrades (nlp dependent only);
 if(useDefaultsV2):
 	#Calibrated inference and lag-specific input options;
 	if(predictionEnsureConnectedToPreviousPredictionStrict==False):
-		inferenceUpgradeRerankStrictCandidates = True	#default: True	#orig: False 	#redundant: this functionality is included in inferenceUpgradeCombineNativeAndObservedSourceVotes
+		inferenceUpgradeRerankStrictCandidates = False	#default: False	#orig: False 	#redundant: this functionality is included in inferenceUpgradeCombineNativeAndObservedSourceVotes
 		inferenceUpgradeCombineNativeAndObservedSourceVotes = True #default: True	#orig: False #use the same two votes, but allow the other cells representing the last observed token to nominate candidates through their own trained connections. Their candidate can win even when the baseline predicts a different token or abstains.
 	else:
 		inferenceUpgradeRerankStrictCandidates = True #default: True	#orig: False #rerank the baseline candidates by giving equal weight to its own scores and to evidence from other cells representing the last observed token. Give recently used connections a temporary boost and reduce the influence of unusually strong individual connections. If the baseline has no candidate, it still abstains.
 		inferenceUpgradeCombineNativeAndObservedSourceVotes = False
-	trainUpgradeLearnEightLagInputs = False #default: False	#orig: False	#during training, each target cell learns which tokens send it input at each of the eight preceding positions. During inference, a cell needs a learned connection from the latest token and gains support when earlier tokens also match their learned positions.
-	if(predictionEnsureConnectedToPreviousPrediction==False):
-		inferenceUpgradeApplyBranchVoteOnce = False #default: False	#orig: False	#apply the learned branch evidence once when combining it with the other prediction scores. The current code counts that evidence twice when both branch-mixing paths are active.
-	else:
-		inferenceUpgradeApplyBranchVoteOnce = False
-	# Both votes use the selected native source for the local half of the competition.
+
+	#Inference graph evidence upgrade;
+	inferenceGraphEvidenceUpgrade = False	#default: False	#enable adaptive source evidence sharing; False retains the existing context-likelihood scorer and source behaviour
 else:
 	inferenceUpgradeRerankStrictCandidates = False
 	inferenceUpgradeCombineNativeAndObservedSourceVotes = False
-	trainUpgradeLearnEightLagInputs = False
-	inferenceUpgradeApplyBranchVoteOnce = False
+	inferenceGraphEvidenceUpgrade = False
 inferenceUpgradeCalibratedVotes = (inferenceUpgradeRerankStrictCandidates or inferenceUpgradeCombineNativeAndObservedSourceVotes) and useBenchmark and useBenchmarkDefaultsEvalTestSetOptim and executionMode == "inference" and useModalityNLP and useDefaultsV2 and inferenceLeakyIntegrateAndFire
-
-#Inference graph evidence upgrade;
-inferenceGraphEvidenceUpgrade = False	#default: False	#enable adaptive source evidence sharing; False retains the existing context-likelihood scorer and source behaviour
-
 
 
 #modality global defs;
@@ -648,7 +642,7 @@ if(trainSparseNeuronsTensor):
 	assert trainSparseConnectionsTensor, "trainSparseNeuronsTensor requires trainSparseConnectionsTensor=True"
 trainConnectionsAllowSelfTransitions = False	#default: False	#allow same-column/feature transitions required when repeated occurrences share one neuron
 
-if(executionMode=="train" or executionMode=="trainAndInference"):
+if((executionMode=="train" or executionMode=="trainAndInference") and not useDrawNetworkIndependently):
 	storeDatabaseFeatureConnectionsAndColumnFeatureNeuronsInRam = True	#default: False	#orig2: True	#train is faster with True	#orig1: False	#required to be False for high database sizes > ~1M training sequences	#store database feature connections and column separated feature neuron data in RAM, else dynamically load these from filesystem per sequence
 else:
 	storeDatabaseFeatureConnectionsAndColumnFeatureNeuronsInRam = False	#default: False		#optional	#inference is faster with False
@@ -721,7 +715,10 @@ arrayIndexPropertiesTimeCreateInference = arrayIndexPropertiesTime or inferenceU
 if(useDefaultsV2):
 	if(predictionEnsureConnectedToPreviousPredictionStrict==False):
 		inferenceUpgradeObservedSourcesOnAbstention = False	#default: False #orig: False	#keep every prediction the baseline makes. When it cannot predict, use the most likely next token from the observed-source cells.
-		inferenceUpgradeFacilitateRecentSynapsesAndFillAbstentions = True	#default: True #orig: False 	#when the baseline can predict, give extra weight to existing synapses recently traversed in the same excerpt. When it abstains, use observed-source inference.
+		if(inferenceUpgradeCombineNativeAndObservedSourceVotes==False and inferenceUpgradeRerankStrictCandidates==False):
+			inferenceUpgradeFacilitateRecentSynapsesAndFillAbstentions = True	#default: True #orig: False 	#when the baseline can predict, give extra weight to existing synapses recently traversed in the same excerpt. When it abstains, use observed-source inference.
+		else:
+			inferenceUpgradeFacilitateRecentSynapsesAndFillAbstentions = False	#no benefit
 		inferenceUpgradeAdaptLocalAndObservedSourceWeights = False	#default: False #orig: False	#combine the baseline and observed-source predictions, giving more weight to whichever has been more accurate earlier in the excerpt. Also give a temporary boost to recently used connections.
 	else:
 		inferenceUpgradeObservedSourcesOnAbstention = False
@@ -740,11 +737,21 @@ if(useDefaultsV2):
 		else:
 			inferenceUpgradeObservedSourceInference = False
 			inferenceUpgradeApplyBranchEvidenceByCandidateToken = False
+
+		trainUpgradeLearnEightLagInputs = False #default: False	#orig: False	#during training, each target cell learns which tokens send it input at each of the eight preceding positions. During inference, a cell needs a learned connection from the latest token and gains support when earlier tokens also match their learned positions.
+		if(predictionEnsureConnectedToPreviousPrediction==False):
+			inferenceUpgradeApplyBranchVoteOnce = False #default: False	#orig: False	#apply the learned branch evidence once when combining it with the other prediction scores. The current code counts that evidence twice when both branch-mixing paths are active.
+		else:
+			inferenceUpgradeApplyBranchVoteOnce = False
+		# Both votes use the selected native source for the local half of the competition.
 	else:
 		inferenceUpgradeObservedSourceInference = False
 		trainUpgradeWithObservableNounAnchors = False
 		inferenceUpgradeLearnSharedInputDendriticBranches = False
 		inferenceUpgradeApplyBranchEvidenceByCandidateToken = False
+		
+		trainUpgradeLearnEightLagInputs = False
+		inferenceUpgradeApplyBranchVoteOnce = False
 else:
 	inferenceUpgradeObservedSourcesOnAbstention = False
 	inferenceUpgradeFacilitateRecentSynapsesAndFillAbstentions = False
@@ -755,6 +762,9 @@ else:
 	inferenceUpgradeLearnSharedInputDendriticBranches = False
 	inferenceUpgradeApplyBranchEvidenceByCandidateToken = False
 	
+	trainUpgradeLearnEightLagInputs = False
+	inferenceUpgradeApplyBranchVoteOnce = False
+
 inferenceUpgradeObservedSources = inferenceUpgradeCalibratedVotes or inferenceUpgradeObservedSourcesOnAbstention or inferenceUpgradeFacilitateRecentSynapsesAndFillAbstentions or inferenceUpgradeAdaptLocalAndObservedSourceWeights or inferenceUpgradeObservedSourceInference or inferenceUpgradeApplyBranchEvidenceByCandidateToken
 inferenceUpgradeReadout = inferenceUpgradeObservedSources or inferenceUpgradeLearnSharedInputDendriticBranches or trainUpgradeLearnEightLagInputs
 inferenceUpgradeBranchBank = inferenceUpgradeLearnSharedInputDendriticBranches or inferenceUpgradeApplyBranchEvidenceByCandidateToken
@@ -976,10 +986,13 @@ if(useInference):
 		inferenceActivationFunction = False	#learn the linear LIF branch response using bounded margin steps
 	if(useSANI):
 		inferenceApplySequentialActivationSparse = True	#default: True	#orig: False
-		if(useBenchmarkDefaultsEvalTestSetOptim):
-			inferenceConnectionsStrengthBoolean = False		#False: with inferenceActivationsType = "boolf" this typically provides lower train-set accuracy, higher test-set accuracy	#do not overweight by common features (e.g. determiners)
-		else:
+		if(inferenceUseNextTokenPredictionsOrTargetsToActivateNextColumnFeatures or trainDendriticBranchesPredictionErrorCorrection):
 			inferenceConnectionsStrengthBoolean = False	#default: False #orig: True
+		else:		
+			if(useBenchmarkDefaultsEvalTestSetOptim):
+				inferenceConnectionsStrengthBoolean = False		#False: with inferenceActivationsType = "boolf" this typically provides lower train-set accuracy, higher test-set accuracy	#do not overweight by common features (e.g. determiners)
+			else:
+				inferenceConnectionsStrengthBoolean = True	#default: True #orig: True
 		inferenceSourceActivationsBoolean = True	#default: True (do not sum SANI segments)	#orig: False
 	else:
 		inferenceConnectionsStrengthBoolean = False	#default: False	
@@ -1232,7 +1245,7 @@ if(optimiseTrainConnectionOverlay):
 		raise ValueError(trainConnectionOverlayInvalidInput)
 
 if(executionMode == "train"):
-	optimiseTrainSequenceBatch = not useContextRoutedBranches and not useTargetRoutedBranches	#context routing requires occurrence-level assignment
+	optimiseTrainSequenceBatch = not useContextRoutedBranches and not useTargetRoutedBranches and not useDrawNetworkIndependently	#context routing requires occurrence-level assignment
 else:
 	optimiseTrainSequenceBatch = False
 if(trainVerifyConnectionNonexistentAcrossBranchesUpgrades):
@@ -2000,12 +2013,21 @@ def generateDrawSequenceIndex(sequenceWordIndex):
 
 
 #Draw Network Independently;
+drawSubwordAssignedNeuronsOnly = useDrawNetworkIndependently and useModalityNLP and tokeniserSubword	#draw a column/feature pair when any branch segment has positive neuron strength
+if(drawSubwordAssignedNeuronsOnly):
+	drawNeuronPropertyDimension = 0
+	drawNeuronCoordinateRowDimension = 0
+	drawNeuronFirstIdentityDimension = 3	#property, branch and segment precede the neuron identity
+	drawNeuronStrengthThreshold = 0
+	drawNeuronBranchAndSegmentDimensions = (0, 1)	#after selecting the strength property
+	drawNeuronStrengthIndexError = "Independent drawing requires a valid neuron strength property index"
+	drawNeuronRamNotLoadedError = "Independent drawing requires the observed columns to be loaded before reading the RAM database"
 if(useDrawNetworkIndependently):
 	drawEfficient = True
 else:
 	drawEfficient = False
 if(drawEfficient):
-	drawEfficientFormat3D = False	#default: False	#optional	#True: save standalone drawEfficient large-network output in LDraw .ldr format #False: save in 2D matplotlib .svg format
+	drawEfficientFormat3D = True	#default: False	#optional	#True: save standalone drawEfficient large-network output in LDraw .ldr format #False: save in 2D matplotlib .svg format
 	if(drawEfficientFormat3D):
 		drawEfficientFormat3Dprism = True	#default: False	#True: position standalone drawEfficient 3D columns on a square 2D grid and draw each column as a rectangular prism
 	drawEfficientIntracolumnHorizontalOffset = True #default: True	#feature neurons within columns have a horizontal x (or xy) offset applied
@@ -2043,13 +2065,26 @@ if(trainDendriticBranchesPredictionErrorCorrection):
 	#The chunk worker does not support useTrainDuringInference, including its frozen inference configuration.
 	optimisationInferenceChunks = False
 	optimisationInferenceWorkers = False
+if(optimisationInferenceWorkers and (inferenceBeamSearchObservedSources or inferenceUpgradeObservedSources)):
+	optimisationInferenceWorkersUseObservedSourceIndexDirectory = True	#default: True	#share the frozen checkpoint's observed-source index across inference workers
+else:
+	optimisationInferenceWorkersUseObservedSourceIndexDirectory = False
+if(optimisationInferenceWorkersUseObservedSourceIndexDirectory):
+	inferenceWorkersObservedSourceFolderName = "ObservedSourceIndexDirectory"
+	inferenceBeamSearchObservedSourceIndexDirectory = databaseFolder + inferenceWorkersObservedSourceFolderName
+	inferenceWorkersObservedSourceBuildingSuffix = ".building"
+	inferenceWorkersObservedSourceCheckpointFile = "checkpoint.json"
+	inferenceWorkersObservedSourceBuildLabel = "Building the shared observed-source index:"
+	inferenceWorkersObservedSourceReadyLabel = "Shared observed-source index ready:"
+	inferenceWorkersObservedSourceInvalidBuild = "Invalid observed-source index build directory: "
+	inferenceWorkersObservedSourceStaleIndex = "The saved checkpoint has changed. Remove the stale observed-source index before rebuilding: "
 inferenceChunksErrorDisabled = "Inference chunk helper requires optimisationInferenceChunks=True"
 if(optimisationInferenceChunks):
 	inferenceChunksSequenceCount = 25	#maximum independent prompt sequences per fresh process
 	inferenceChunksOutputDirectory = None	#None: retain run snapshots, logs and counts in a new system temporary directory; otherwise use this existing directory
 	inferenceChunksWorkerThreads = 1	#one Torch/BLAS compute thread per process
 if(optimisationInferenceWorkers):
-	inferenceWorkersCount = 12	#default: 8	#orig: 8	#limit concurrent inference processes to balance memory use and throughput	#with 400k training samples, inferenceContextLikelihood=True/False: 4/8
+	inferenceWorkersCount = 6	#default: 8	#orig: 8	#limit concurrent inference processes to balance memory use and throughput	#with 400k training samples, inferenceContextLikelihood=True/False: 4/8
 if(optimisationInferenceChunks or optimisationInferenceWorkers):
 	inferenceChunksZero = 0
 	inferenceChunksOne = 1

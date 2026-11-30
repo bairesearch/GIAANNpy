@@ -2,11 +2,20 @@
 
 The GIAANN proto v2 language pathway learns a persistent concept--feature network from token sequences and predicts subsequent tokens through its trained connections. Noun-related tokens identify concept columns; each column contains a prime-concept neuron and context-dependent feature neurons. Tokens may be words or subwords, and the dictionaries may grow dynamically or be initialised from a fixed tokenizer vocabulary. Training accumulates neuron and connection statistics in sequence order without backpropagation. Inference maintains a separate activation state, using leaky integrate-and-fire (LIF) dynamics or the supported non-LIF SANI rules. Feature switches and numerical parameters are defined in the common and modality-specific global definitions.
 
+\Cref{fig:giaannproto1c_allcolumns_train_005} and \Cref{fig:drawEfficientFormat3Dprism-V2texample2a-trainMaxSequences1000-SMALL} provide examples of 2D and 3D visualisations of trained GIAANN networks showing all columns.
+
 \begin{center}
 \includesvg[width=\linewidth]{demo/GIAANNproto1cAllColumnsTrainSequenceIndex005}
 \par\smallskip
 \refstepcounter{figure}\label{fig:giaannproto1c_allcolumns_train_005}
-\textbf{Figure~\thefigure:} Example all-columns network visualisation during training.
+\textbf{Figure~\thefigure:} Example 2D visualisation of a trained GIAANN network showing all columns (5 sequences).
+\end{center}
+
+\begin{center}
+\includegraphics[width=\linewidth]{demo/drawEfficientFormat3Dprism-V2texample2a-trainMaxSequences1000-SMALL.jpg}
+\par\smallskip
+\refstepcounter{figure}\label{fig:drawEfficientFormat3Dprism-V2texample2a-trainMaxSequences1000-SMALL}
+\textbf{Figure~\thefigure:} Example 3D visualisation of a trained GIAANN network showing all columns (1000 sequences).
 \end{center}
 
 \subsection{Core Data Structures}
@@ -58,7 +67,7 @@ Connections are assigned to the target neuron's branch. Optional branch policies
 	\item \textbf{Mark active neurons:} construct branch/segment activation masks, token-order metadata, and optional POS values for the prime-concept and ordinary features in each span. Repeated local occurrences retain their own token positions.
 	\item \textbf{Construct connection updates:} form allowed source--target occurrence pairs, enforce forward token order and non-decreasing column order, and apply configured self-transition/repetition rules. Assign each pair to the selected target branch and applicable distance segments. Longer-range training connections are retained within the configured segment windows; inference direct-connectivity requirements are separate from this construction.
 	\item \textbf{Accumulate properties:} increment active neuron strengths and connection strengths. Optional modifiers apply proximity weighting, internal-column gains, POS scaling, or strength limits. Optional permanence is incremented for active entries; inactive-permanence decay requires its supported dense path. Stored activation/time properties are reset during ordinary training, and POS values are recorded when enabled.
-	\item \textbf{Commit:} map local updates to global coordinates, combine duplicate contributions, and merge them into the persistent sparse tensors. Disk-backed training saves incrementally; RAM-resident training defers column writes to its save phase.
+	\item \textbf{Commit:} map local updates to global coordinates, combine duplicate contributions, and merge them into the persistent sparse tensors. Disk-backed training saves incrementally; RAM-resident training defers column writes to its save phase. Optional sequence-context memory records the trained token sequence and its boundary.
 \end{enumerate}
 
 With proximity weighting enabled, a permitted occurrence pair contributes, before additional optional modifiers,
@@ -103,7 +112,7 @@ Ordinary continuation generally remains in the current column. Deterministic ref
 	\item \textbf{Indirect continuations:} compatible configurations can pool immediate transitions from other neurons representing the same token when the selected source has no outgoing connectivity. Context-retention options can admit signals arriving at the soma on that step; they do not make all stale soma activity eligible.
 	\item \textbf{Auxiliary neurons:} optional parent-word, lemma, POS, subword-role, and learned similarity features provide additional trained propagation paths, with their own connection storage and activation weights.
 	\item \textbf{Context likelihood:} an optional scorer combines LIF activity, immediate-source evidence, trained frequency priors, and smoothed likelihood ratios from recent feature-distance connections. Column likelihood can add trained column-segment evidence beyond this local window. Compatible teacher-forced configurations can apply power calibration before token aggregation. These scorers alter candidate scores without changing live activations.
-	\item \textbf{Token prior:} a bounded token-transition prior can multiply eligible scores in compatible connectivity-constrained configurations.
+	\item \textbf{Token prior and sequence memory:} a bounded token-transition prior can multiply eligible scores in compatible connectivity-constrained configurations. Separately configured sequence-context memory uses recorded training sequences to rerank candidates from smoothed context matches, requiring a matching vocabulary and corpus index.
 \end{itemize}
 
 When token aggregation is enabled, all eligible neurons representing the same output token contribute to its score:

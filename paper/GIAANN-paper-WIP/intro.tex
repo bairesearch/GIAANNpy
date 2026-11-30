@@ -51,13 +51,21 @@ Notably, classical Hopfield networks are static memories, but HFNLP introduced m
 In the literature, modern developments like modern Hopfield networks (e.g. Krotov \& Hopfield 2020) and continuous Hopfield variants have increased capacity and introduced continuous states, renewing interest in Hopfield dynamics for pattern completion and even transformer-style attention mechanisms.
 These works show that Hopfield associative memory can be scaled up and made differentiable, pointing toward relevance in current deep learning.
 HFNLP anticipated this trend by leveraging Hopfield principles for NLP tasks.
-A representative visualisation of this emergent next-neuron behaviour is shown in \Cref{fig:intro-hopfield-emergent-sequence-prediction}.
+
+A representative visualisation of this emergent next-neuron behaviour is shown in \Cref{fig:intro-hopfield-emergent-sequence-prediction}. A dendritic prototype showing its underlying fully connected hopfield graph network is shown in \Cref{fig:intro-hopfield-graph-sentence}.
 
 \begin{figure}[htbp]
 \centering
 \includesvg[inkscapelatex=false,width=0.95\linewidth]{intro/biologicalSimulationDynamicSentencesentenceIndex010Wsource013branchIndex1002sequentialSegmentIndex000}
 \caption{BAI Hopfield Natural Language Processing (HFNLP) biological simulation showing emergent sequential next-neuron transitions. Network properties are coloured: Somas and dendrites (green), axons (red), synapses (yellow), activated segments/somas (cyan), activated synapses (blue), activated axons (magenta).}
 \label{fig:intro-hopfield-emergent-sequence-prediction}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includesvg[inkscapelatex=false,width=0.95\linewidth]{intro/hopfieldGraphSentence}
+\caption{BAI Hopfield Natural Language Processing (HFNLP) dendritic prototype showing a fully connected hopfield graph network representation of sentence word nodes. Connectivity is coloured: direct connections (red), indirect connections (blue).}
+\label{fig:intro-hopfield-graph-sentence}
 \end{figure}
 
 \paragraph{Relevance to GIAANN.}

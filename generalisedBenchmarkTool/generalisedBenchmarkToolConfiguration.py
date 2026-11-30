@@ -25,8 +25,14 @@ def main():
 		chunks = importlib.import_module(benchmarkChunksModule)
 		validateSettings(defs, chunks)
 		nativeWorker = importlib.import_module(benchmarkNativeWorkerModule)
-		nativeWorker.installInferenceChunkWriteProtection([Path(config['repository']).resolve()], [directory.resolve(), Path(config['output']).resolve()])
-		nativeWorker.installInferenceChunkWriteProtection([(directory / benchmarkSnapshotDirectory).resolve(), Path(defs.databaseFolder).resolve()])
+		writable = []
+		if(mode == benchmarkRunMode and getattr(defs, benchmarkObservedSourceIndexSetting, False)):
+			index = Path(defs.databaseFolder).resolve() / defs.inferenceWorkersObservedSourceFolderName
+			if(Path(defs.inferenceBeamSearchObservedSourceIndexDirectory).resolve() != index):
+				raise ValueError(benchmarkErrorConfiguration + benchmarkObservedSourceIndexSetting)
+			writable = [index, index.with_name(index.name + defs.inferenceWorkersObservedSourceBuildingSuffix)]
+		nativeWorker.installInferenceChunkWriteProtection([Path(config['repository']).resolve()], [directory.resolve(), Path(config['output']).resolve(), *writable])
+		nativeWorker.installInferenceChunkWriteProtection([(directory / benchmarkSnapshotDirectory).resolve(), Path(defs.databaseFolder).resolve()], writable)
 		if(mode == benchmarkPrepareMode):
 			inspectConfiguration(config, defs, chunks)
 		elif(mode == benchmarkValidateMode):

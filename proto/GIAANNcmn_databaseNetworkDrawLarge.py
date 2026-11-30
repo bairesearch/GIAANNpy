@@ -57,7 +57,10 @@ def drawDatabaseGraphStandalone(databaseNetworkObject, save=False, fileName=None
 		if(fileName is None):
 			fileName = drawNetworkIndependentSaveFilename
 		outputFileName = resolveStandaloneDrawEfficient3DOutputFileName(fileName)
-		saveStandaloneDrawEfficientLdrFile(outputFileName, sortedConceptColumns, nodeXs, nodeYs, nodeColors, columnRectangles, lineSegments, lineColours)
+		ldrGridColumns = sortedConceptColumns
+		if(drawSubwordAssignedNeuronsOnly):
+			ldrGridColumns = databaseNetworkObject.conceptColumnsDict	#The LDraw grid uses the original concept indices, including gaps.
+		saveStandaloneDrawEfficientLdrFile(outputFileName, ldrGridColumns, nodeXs, nodeYs, nodeColors, columnRectangles, lineSegments, lineColours)
 	else:
 		if(drawEfficientIntracolumnHorizontalOffset):
 			figureWidth = max(16.0, (float(maxDrawXPosition - minDrawXPosition) * 0.08) + 4.0)
@@ -323,9 +326,14 @@ def createStandaloneDrawEfficientFigure(figureWidth, figureHeight, save, display
 def prepareStandaloneDrawEfficientLayout(databaseNetworkObject):
 	if(databaseNetworkObject is None):
 		raise RuntimeError("prepareStandaloneDrawEfficientLayout error: databaseNetworkObject is None")
-	sortedConceptColumns = getSortedStandaloneDrawConceptColumns(databaseNetworkObject)
 	useGlobalFeatureNeurons = determineStandaloneDrawNeuronSource(databaseNetworkObject)
-	activeFeatureIndicesByConceptIndex, primeFeatureIndexByConceptIndex = buildStandaloneDrawColumnActivityMaps(databaseNetworkObject, sortedConceptColumns, useGlobalFeatureNeurons)
+	if(drawSubwordAssignedNeuronsOnly):
+		activeFeatureIndicesByConceptIndex = getAssignedSubwordDrawFeatures(databaseNetworkObject, useGlobalFeatureNeurons)
+		sortedConceptColumns = [(databaseNetworkObject.conceptColumnsList[conceptIndex], conceptIndex, sequenceIndex) for sequenceIndex, conceptIndex in enumerate(sorted(activeFeatureIndicesByConceptIndex))]
+		primeFeatureIndexByConceptIndex = dict.fromkeys(activeFeatureIndicesByConceptIndex, databaseNetworkObject.conceptFeaturesDict.get(variablePrimeConceptFeatureNeuronName))
+	else:
+		sortedConceptColumns = getSortedStandaloneDrawConceptColumns(databaseNetworkObject)
+		activeFeatureIndicesByConceptIndex, primeFeatureIndexByConceptIndex = buildStandaloneDrawColumnActivityMaps(databaseNetworkObject, sortedConceptColumns, useGlobalFeatureNeurons)
 	activeFeatureSetsByConceptIndex = {}
 	for conceptIndex, activeFeatureIndices in activeFeatureIndicesByConceptIndex.items():
 		activeFeatureSetsByConceptIndex[conceptIndex] = set(activeFeatureIndices)
@@ -371,6 +379,51 @@ def prepareStandaloneDrawEfficientLayout(databaseNetworkObject):
 	result = (sortedConceptColumns, activeFeatureSetsByConceptIndex, compactFeaturePositionsByConceptIndex, primeFeatureIndexByConceptIndex, nodeXs, nodeYs, nodeColors, columnRectangles, maxConceptIndex, maxFeaturePosition, minDrawXPosition, maxDrawXPosition)
 	return result
 
+def getAssignedSubwordDrawFeatures(databaseNetworkObject, useGlobalFeatureNeurons):
+	result = {}
+	if(drawSubwordAssignedNeuronsOnly):
+		if(storeDatabaseFeatureConnectionsAndColumnFeatureNeuronsInRam and (not databaseNetworkObject.observedColumnsRAMLoaded or databaseNetworkObject.observedColumnsDictRAM is None)):
+			raise RuntimeError(drawNeuronRamNotLoadedError)
+		if(useGlobalFeatureNeurons and databaseNetworkObject.globalFeatureNeurons.is_sparse):
+			coordinates = getAssignedSubwordDrawNeuronCoordinates(databaseNetworkObject, databaseNetworkObject.globalFeatureNeurons)
+			for conceptIndex, featureIndex in coordinates.tolist():
+				result.setdefault(conceptIndex, []).append(featureIndex)
+		else:
+			if(useGlobalFeatureNeurons):
+				conceptIndices = range(databaseNetworkObject.c)
+			elif(storeDatabaseFeatureConnectionsAndColumnFeatureNeuronsInRam):
+				conceptIndices = [databaseNetworkObject.conceptColumnsDict[lemma] for lemma in databaseNetworkObject.observedColumnsDictRAM]
+			else:
+				conceptIndices = GIAANNcmn_databaseNetworkFiles.listPersistedObservedColumnConceptIndices()
+			for sequenceIndex, conceptIndex in enumerate(conceptIndices):
+				if(useGlobalFeatureNeurons):
+					featureNeurons = databaseNetworkObject.globalFeatureNeurons[:, :, :, conceptIndex]
+				else:
+					lemma = databaseNetworkObject.conceptColumnsList[conceptIndex]
+					observedColumn = getStandaloneDrawObservedColumn(databaseNetworkObject, conceptIndex, lemma, sequenceIndex, loadFeatureNeurons=True)
+					featureNeurons = observedColumn.featureNeurons
+				featureIndices = getAssignedSubwordDrawNeuronCoordinates(databaseNetworkObject, featureNeurons).flatten().tolist()
+				if(featureIndices):
+					result[conceptIndex] = featureIndices
+	return result
+
+def getAssignedSubwordDrawNeuronCoordinates(databaseNetworkObject, featureNeurons):
+	coordinates = None
+	if(drawSubwordAssignedNeuronsOnly):
+		strengthIndex = databaseNetworkObject.arrayIndexPropertiesStrengthIndex
+		if(strengthIndex not in range(featureNeurons.size(drawNeuronPropertyDimension))):
+			raise RuntimeError(drawNeuronStrengthIndexError)
+		if(featureNeurons.is_sparse):
+			featureNeurons = featureNeurons.coalesce()
+			indices = featureNeurons.indices()
+			assigned = (indices[drawNeuronPropertyDimension] == strengthIndex) & (featureNeurons.values() > drawNeuronStrengthThreshold)
+			coordinates = indices[drawNeuronFirstIdentityDimension:, assigned].T
+			coordinates = pt.unique(coordinates, sorted=True, dim=drawNeuronCoordinateRowDimension)
+		else:
+			assigned = (featureNeurons[strengthIndex] > drawNeuronStrengthThreshold).any(dim=drawNeuronBranchAndSegmentDimensions)
+			coordinates = pt.nonzero(assigned)
+	return coordinates
+
 def prepareStandaloneDrawEfficientConnectionSegments(databaseNetworkObject, sortedConceptColumns, activeFeatureSetsByConceptIndex, compactFeaturePositionsByConceptIndex):
 	if(databaseNetworkObject is None):
 		raise RuntimeError("prepareStandaloneDrawEfficientConnectionSegments error: databaseNetworkObject is None")
@@ -381,6 +434,9 @@ def prepareStandaloneDrawEfficientConnectionSegments(databaseNetworkObject, sort
 	lineSegments = []
 	lineColours = []
 	for lemma, conceptIndex, sequenceIndex in sortedConceptColumns:
+		if(drawSubwordAssignedNeuronsOnly and storeDatabaseFeatureConnectionsAndColumnFeatureNeuronsInRam and (storeDatabaseGlobalFeatureNeuronsInRam or databaseNetworkObject.inferenceMode)):
+			if(lemma not in databaseNetworkObject.observedColumnsDictRAM and not GIAANNcmn_databaseNetworkFiles.observedColumnHasPersistedData(conceptIndex)):
+				continue	#A global neuron can be a target without an observed source column.
 		observedColumn = getStandaloneDrawObservedColumn(databaseNetworkObject, conceptIndex, lemma, sequenceIndex, loadFeatureNeurons=False)
 		activeSourceFeatureIndices = activeFeatureSetsByConceptIndex[conceptIndex]
 		sourceFeatureIndices = observedColumn.listStoredSourceFeatureIndices()

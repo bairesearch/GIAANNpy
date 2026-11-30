@@ -22,7 +22,7 @@ The following settings describe the current benchmark configuration in \texttt{G
 	\item Activation reset and decay: \texttt{inferenceDeactivateSomaUponPrediction=True}, \texttt{inferenceDeactivateLastColumnSegmentUponPrediction=True}, and \texttt{inferenceDeactivateSegmentsUponPrediction=False}. Soma and last-column decay are enabled with \texttt{inferenceDecrementActivationsSoma=True}, \texttt{inferenceDecrementActivationsLastColumnSegment=True}, and both corresponding \texttt{Nonlinear} flags \texttt{True}. \texttt{inferenceReviewPatch17segmentTimingOptimisation=True} sets \texttt{inferenceDecrementActivationsSomaPerPredictedToken=1.0} and \texttt{inferenceDecrementActivationsLastColumnSegmentPerPredictedColumn=1.0}. \texttt{inferenceBurstAllPredictionsOrTargetsInSequence=True} activates each selected target after its prediction step.
 	\item Prediction scoring: \texttt{inferenceReviewPatch11ProspectiveColumnScoring=True} and \texttt{inferenceReviewPatch14NormaliseConnectionInputs=True}, with \texttt{inferenceReviewPatch14ReferenceStrength=5.0} and \texttt{inferenceReviewPatch14ColumnInputGain=0.5}. \texttt{inferenceContextLikelihood=True}, with \texttt{inferenceContextLikelihoodPriorWeight=0.5}, \texttt{inferenceContextLikelihoodContextWeight=0.125}, and \texttt{inferenceContextLikelihoodSmoothing=1.0}. The local history length is the feature-segment count plus the soma segment (five tokens here). This scorer enables \texttt{inferenceReviewPatch16TokenAggregation=True}, including under strict direct connectivity. \texttt{inferenceColumnLikelihood=False} and \texttt{inferenceLikelihoodCalibration=False} in the current configuration.
 	\item Prediction selection and expansion: \texttt{inferenceBeamSearch=False}, with inactive beam parameters \texttt{inferenceBeamWidth=3} and \texttt{inferenceBeamDepth=6}. \texttt{inferenceAddNewFeatures=True} allows controlled column/feature expansion without training updates. \texttt{inferenceColumnConstraintsAllowExternalPrimeConceptTransitions=True}, \texttt{inferenceColumnConstraintsAllowExternalPrimeConceptTransitionsBeamCandiateFilteringPatch=True}, and \texttt{inferenceConstraintAllowsNodeDelimiterFilteringPermitValidSameColumnContinuationsPatch=True} govern column-transition candidates. \texttt{inferenceRequireExistingDatabase=True} requires a trained database for inference.
-	\item Other optional scoring mechanisms are disabled: \texttt{inferenceGraphEvidenceUpgrade=False}, \texttt{inferenceFeatureSegmentWeighting=False}, and \texttt{inferenceReviewPatch15boundedPrior=False}.
+	\item Other optional scoring mechanisms are disabled: \texttt{useSequenceContext=False}, \texttt{inferenceGraphEvidenceUpgrade=False}, \texttt{inferenceFeatureSegmentWeighting=False}, and \texttt{inferenceReviewPatch15boundedPrior=False}.
 	\item Execution optimisations: \texttt{optimisationInferenceChunks=True}, \texttt{optimisationInferenceWorkers=True}, \texttt{inferenceChunksSequenceCount=25}, \texttt{inferenceChunksWorkerThreads=1}, and \texttt{inferenceWorkersCount=8}. When \texttt{executionMode="train"}, \texttt{optimiseTrainSequenceBatch=True} and \texttt{optimiseTrainLargeBatches=True} select \texttt{trainSequenceBatchSize=4096} and \texttt{trainSequenceBatchMaxPendingEntries=67108864}; the fused-update, metadata, source-preparation, and worker optimisations are described in the performance section below. These training optimisations are disabled during inference.
 	\item Drawing: \texttt{drawNetworkDuringTrain=False}, \texttt{drawNetworkDuringInference=False}, \texttt{drawNetworkDuringTrainSave=False}, \texttt{drawNetworkDuringInferenceSave=False}, and \texttt{drawDefault=True}; segment, branch, relation-type, and delimiter drawing are disabled.
 \end{itemize}
@@ -92,26 +92,43 @@ The following version notes record changes to the defaults introduced during GIA
 	\item enable \texttt{patchTrainColumnStepsRepeatedColumns}.
 \end{itemize}
 
+\subsection{proto v2t+ settings}
+\begin{itemize}
+	\item add option \texttt{inferenceUpgradeFacilitateRecentSynapsesAndFillAbstentions} (enabled) - when the baseline can predict, give extra weight to existing synapses recently traversed in the same excerpt. When it abstains, use observed-source inference.
+	\item add option \texttt{inferenceUpgradeRerankStrictCandidates} (enabled) - rerank the baseline candidates by giving equal weight to its own scores and to evidence from other cells representing the last observed token. Give recently used connections a temporary boost and reduce the influence of unusually strong individual connections. If the baseline has no candidate, it still abstains.
+	\item add option \texttt{inferenceUpgradeCombineNativeAndObservedSourceVotes} (enabled) - use the same two votes, but allow the other cells representing the last observed token to nominate candidates through their own trained connections. Their candidate can win even when the baseline predicts a different token or abstains.
+\end{itemize}
+
+
 \Cref{fig:protov2j-oscar-top1-accuracy-spacyPipelineOptimisations-inferenceConnectionStrengthTypes} graphs the v2j training-set and test-set eval results. Note the v2j test-set accuracies are significantly higher than v2k+ of the same context window size due to usage of the different (smaller v1) eval datasets (\texttt{inferenceEvaluateTestSetTrainMaxSequences10M=False}).
 
 \Cref{fig:protov2o-oscar-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints} graphs the v2o training-set and test-set eval results. Proto v2k+ uses larger eval datasets of approximately 1000 sequences (\texttt{inferenceEvaluateTestSetTrainMaxSequences10M=True}). Note the test-set accuracies are dependent on the eval test-set dataset and context window size. The figure uses v2o prediction constraints default (\#2).
 
 \Cref{fig:protov2q-oscar-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints} graphs the v2q training-set and test-set eval results. The figure uses v2q prediction constraints strict default (\#1).
 
+\Cref{fig:protov2t-oscar-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints} graphs the v2t training-set and test-set eval results. The figure uses v2t prediction constraints strict default (\#1).
+
+In GIAANN, three types of next token transitions are defined. It is assumed that transfomers by default support indirect transitions. GIAANN is specifically designed to delineate between direct and indirect transitions and enforce direct transitions by default (to reduce hallucination rates):
+\begin{itemize}
+	\item strict direct: direct (i.e. adjacent) connection in training data and active target.
+	\item direct: direct connection in training data however no active target.
+	\item indirect: no direct connection in training data.
+\end{itemize}
+
 Three sets of v2o results are reported. Both \#1 and \#3 break the strict direct connectivity requirement during inference (\texttt{enforceDirectConnectionsSANI}), facilitating the estimation of transitions without previously seeing them (and therefore hallucinated transitions). \#2 (default) maintains this requirement;
 
 \begin{itemize}
       \item \#1 legacy: \texttt{inferenceReviewPatch12RetainContextWithoutOutgoingSource} only.
-      \item \#2 default: \texttt{predictionEnsureConnectedToPreviousPrediction=True}: \texttt{inferenceReviewPatch14NormaliseConnectionInputs} only.
-      \item \#3 \texttt{predictionEnsureConnectedToPreviousPrediction=False}: \texttt{inferenceReviewPatch12RetainContextWithoutOutgoingSource}, \texttt{inferenceReviewPatch13poolTransitionsFromSimilarFeatures}, \texttt{inferenceReviewPatch14NormaliseConnectionInputs}.
+      \item \#2 direct (default): \texttt{predictionEnsureConnectedToPreviousPrediction=True}: \texttt{inferenceReviewPatch14NormaliseConnectionInputs} only.
+      \item \#3 indirect - \texttt{predictionEnsureConnectedToPreviousPrediction=False}: \texttt{inferenceReviewPatch12RetainContextWithoutOutgoingSource}, \texttt{inferenceReviewPatch13poolTransitionsFromSimilarFeatures}, \texttt{inferenceReviewPatch14NormaliseConnectionInputs}.
 \end{itemize}
 
-Three sets of v2q results are reported. Both \#2 and \#3 break the strict direct connectivity requirement during inference (\texttt{enforceDirectConnectionsSANI}), facilitating the estimation of transitions without previously seeing them (and therefore hallucinated transitions). \#1 (default) maintains this requirement;
+Three sets of v2q+ results are reported. Both \#2 and \#3 break the strict direct connectivity requirement during inference (\texttt{enforceDirectConnectionsSANI}), facilitating the estimation of transitions without previously seeing them (and therefore hallucinated transitions). \#1 (default) maintains this requirement.
 
 \begin{itemize}
-      \item \#1 direct strict (default): \texttt{predictionEnsureConnectedToPreviousPrediction/Strict=True}.
-      \item \#2 direct: \texttt{predictionEnsureConnectedToPreviousPrediction=True}.
-      \item \#3 indirect: \texttt{predictionEnsureConnectedToPreviousPrediction/Strict=False}.
+      \item \#1 direct strict (default): \texttt{predictionEnsureConnectedToPreviousPredictionStrict=True}.
+      \item \#2 direct: \texttt{predictionEnsureConnectedToPreviousPredictionStrict=False}.
+      \item \#3 indirect: \texttt{predictionEnsureConnectedToPreviousPrediction=False}.
 \end{itemize}
 
 \clearpage
@@ -137,6 +154,13 @@ Three sets of v2q results are reported. Both \#2 and \#3 break the strict direct
       \label{fig:protov2q-oscar-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints}
 \end{figure}
 
+\begin{figure}[p]
+      \centering
+      \includegraphics[width=0.80\linewidth]{graphs/protov2t-oscar-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints.pdf}
+      \caption{GIAANN Proto 2t training-set and test-set accuracy.}
+      \label{fig:protov2t-oscar-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints}
+\end{figure}
+
 \clearpage
 
 \subsubsection{Training-set Accuracy}
@@ -155,15 +179,19 @@ Three sets of v2q results are reported. Both \#2 and \#3 break the strict direct
 
 \Cref{tab:protov2o-oscar-train-top1-accuracy-inferenceLeakyIntegrateAndFire} contains Proto v2o OSCAR-2201 Top-1 training-set accuracy for different numbers training sizes, with targets fed as input, and prediction constraints legacy.
 
-\Cref{tab:protov2o-oscar-train-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints} contains Proto v2o OSCAR-2201 Top-1 training-set accuracy for different training sizes, models, and prediction constraints (\texttt{1: legacy}, \texttt{2/3: predictionEnsureConnectedToPreviousPrediction=True, False}), with targets fed as input, and \texttt{sentencePredictions=False}.
+\Cref{tab:protov2o-oscar-train-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints} contains Proto v2o OSCAR-2201 Top-1 training-set accuracy for different training sizes, models, and prediction constraints (\texttt{1: legacy}, \texttt{2/3: direct/indirect - predictionEnsureConnectedToPreviousPrediction=True, False}), with targets fed as input, and \texttt{sentencePredictions=False}.
 
-\Cref{tab:protov2q-oscar-train-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints} contains Proto v2q OSCAR-2201 Top-1 training-set accuracy for different training sizes, models, and prediction constraints (\texttt{1: predictionEnsureConnectedToPreviousPredictionStrict=True}, \texttt{1: predictionEnsureConnectedToPreviousPrediction=True}, \texttt{3: indirect}), with targets fed as input, and \texttt{sentencePredictions=False}.
+\Cref{tab:protov2q-oscar-train-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints} contains Proto v2q OSCAR-2201 Top-1 training-set accuracy for different training sizes, models, and prediction constraints (\texttt{1: strict - predictionEnsureConnectedToPreviousPredictionStrict=True}, \texttt{1: direct - predictionEnsureConnectedToPreviousPredictionStrict=False}, \texttt{3: indirect - predictionEnsureConnectedToPreviousPrediction=False}), with targets fed as input, and \texttt{sentencePredictions=False}.
+
+\Cref{tab:protov2t-oscar-train-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints} contains Proto v2t OSCAR-2201 Top-1 training-set accuracy for different training sizes, models, and prediction constraints (\texttt{1: strict - predictionEnsureConnectedToPreviousPredictionStrict=True}, \texttt{1: direct - predictionEnsureConnectedToPreviousPredictionStrict=False}, \texttt{3: indirect - predictionEnsureConnectedToPreviousPrediction=False}), with targets fed as input, and \texttt{sentencePredictions=False}.
 
 \Cref{fig:protov2j-oscar-train-top1-accuracy-spacyPipelineOptimisations-inferenceConnectionStrengthTypes} graphs the v2j training-set eval results.
 
 \Cref{fig:protov2o-oscar-train-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints} graphs the v2o training-set eval results with \texttt{sentencePredictions=False}.
 
 \Cref{fig:protov2q-oscar-train-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints} graphs the v2q training-set eval results with \texttt{sentencePredictions=False}.
+
+\Cref{fig:protov2t-oscar-train-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints} graphs the v2t training-set eval results with \texttt{sentencePredictions=False}.
 
 An additional set of results were created with \texttt{sentencePredictions=False} to generate similar context window sizes (i.e. context window size sentence independence) for the comparison with a 6-layer 512-token context RoBERTa Causal Transformer Language Model \citep{liu2019roberta} executed within TSBNLP \citep{bairesearch2022TSBNLP}.
 
@@ -263,7 +291,7 @@ The tables also include the total number of trained words and tokens. There is a
 
 \begin{table}[H]
 \centering
-\caption{Proto v2o OSCAR-2201 Top-1 training-set accuracy for different training sizes, models, and prediction constraints (\texttt{1: legacy}, \texttt{2/3: predictionEnsureConnectedToPreviousPrediction=True, False}), with targets fed as input, and \texttt{sentencePredictions=False}.}
+\caption{Proto v2o OSCAR-2201 Top-1 training-set accuracy for different training sizes, models, and prediction constraints (\texttt{1: legacy}, \texttt{2/3: direct/indirect - predictionEnsureConnectedToPreviousPrediction=True, False}), with targets fed as input, and \texttt{sentencePredictions=False}.}
 \label{tab:protov2o-oscar-train-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints}
 \begin{tabular}{rrrrrrrrrrrr}
 \toprule
@@ -272,9 +300,9 @@ The tables also include the total number of trained words and tokens. There is a
 8 & 4 & 4 & 10,000  & GIAANN & 0.980 & 0.983 & 0.983 & 71.2M & 6.0GB & 2.9M & 3.8M \\
 8 & 4 & 4 & 100,000 & GIAANN & 0.962 & 0.966 & 0.966 & 657.6M & 45.7GB & 28.4M & 37.5M \\
 8 & 4 & 4 & 400,000 & GIAANN & - & 0.948 & 0.948 & 2413.2M & 150.1GB & 113.8M & 150.2M \\
-- & - & - & 10,000  & RoBERTa & 0.150 & 0.150 & 0.150 & 67.3M & 257.1MB & 2.4M & 3.4M \\
-- & - & - & 100,000 & RoBERTa & 0.299 & 0.299 & 0.299 & 67.3M & 257.1MB & 23.8M & 33.6M \\
-- & - & - & 400,000 & RoBERTa & 0.369 & 0.369 & 0.369 & 67.3M & 257.1MB & 94.8M & 134.0M \\
+- & - & - & 10,000  & RoBERTa & - & - & 0.150 & 67.3M & 257.1MB & 2.4M & 3.4M \\
+- & - & - & 100,000 & RoBERTa & - & - & 0.299 & 67.3M & 257.1MB & 23.8M & 33.6M \\
+- & - & - & 400,000 & RoBERTa & - & - & 0.369 & 67.3M & 257.1MB & 94.8M & 134.0M \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -282,7 +310,7 @@ The tables also include the total number of trained words and tokens. There is a
 
 \begin{table}[H]
 \centering
-\caption{Proto v2q OSCAR-2201 Top-1 training-set accuracy for different training sizes, models, and prediction constraints (\texttt{1: predictionEnsureConnectedToPreviousPredictionStrict=True}, \texttt{1: predictionEnsureConnectedToPreviousPrediction=True}, \texttt{3: indirect}), with targets fed as input, and \texttt{sentencePredictions=False}.}
+\caption{Proto v2q OSCAR-2201 Top-1 training-set accuracy for different training sizes, models, and prediction constraints (\texttt{1: strict - predictionEnsureConnectedToPreviousPredictionStrict=True}, \texttt{2: direct - predictionEnsureConnectedToPreviousPrediction=True}, \texttt{3: indirect - predictionEnsureConnectedToPreviousPrediction=False}), with targets fed as input, and \texttt{sentencePredictions=False}.}
 \label{tab:protov2q-oscar-train-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints}
 \begin{tabular}{rrrrrrrrrrrr}
 \toprule
@@ -293,14 +321,37 @@ The tables also include the total number of trained words and tokens. There is a
 8 & 4 & 4 & 400,000 & GIAANN & 0.948 & 0.948 & 0.948 & 2413.2M & 150.1GB & 113.8M & 150.2M \\
 8 & 4 & 4 & 800,000 & GIAANN & 0.934 & 0.934 & 0.935 & 4566.5M & 269.7GB & 227.8M & 300.8M \\
 8 & 4 & 4 & 1600,000 & GIAANN & 0.918 & - & -  & 8553.6M & 480.6GB & 455.1M & 601.0M \\
-- & - & - & 10,000  & RoBERTa & 0.150 & 0.150 & 0.150 & 67.3M & 257.1MB & 2.4M & 3.4M \\
-- & - & - & 100,000 & RoBERTa & 0.299 & 0.299 & 0.299 & 67.3M & 257.1MB & 23.8M & 33.6M \\
-- & - & - & 400,000 & RoBERTa & 0.369 & 0.369 & 0.369 & 67.3M & 257.1MB & 94.8M & 134.0M \\
-- & - & - & 800,000 & RoBERTa & 0.393 & 0.393 & 0.393 & 67.3M & 257.1MB & 189.7M & 268.2M \\
-- & - & - & 1600,000 & RoBERTa & 0.412 & 0.412 & 0.412 & 67.3M & 257.1MB & 380.0M & 537.0M \\
+- & - & - & 10,000  & RoBERTa & - & - & 0.150 & 67.3M & 257.1MB & 2.4M & 3.4M \\
+- & - & - & 100,000 & RoBERTa & - & - & 0.299 & 67.3M & 257.1MB & 23.8M & 33.6M \\
+- & - & - & 400,000 & RoBERTa & - & - & 0.369 & 67.3M & 257.1MB & 94.8M & 134.0M \\
+- & - & - & 800,000 & RoBERTa & - & - & 0.393 & 67.3M & 257.1MB & 189.7M & 268.2M \\
+- & - & - & 1600,000 & RoBERTa & - & - & 0.412 & 67.3M & 257.1MB & 380.0M & 537.0M \\
 \bottomrule
 \end{tabular}
 \end{table}
+
+\begin{table}[H]
+\centering
+\caption{Proto v2t OSCAR-2201 Top-1 training-set accuracy for different training sizes, models, and prediction constraints (\texttt{1: strict - predictionEnsureConnectedToPreviousPredictionStrict=True}, \texttt{2: direct - predictionEnsureConnectedToPreviousPrediction=True}, \texttt{3: indirect - predictionEnsureConnectedToPreviousPrediction=False}), with targets fed as input, and \texttt{sentencePredictions=False}.}
+\label{tab:protov2t-oscar-train-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints}
+\begin{tabular}{rrrrrrrrrrrr}
+\toprule
+\textbf{s} & \textbf{c} & \textbf{f} & \textbf{seq} & \textbf{model} & \textbf{t1 str} & \textbf{t1 dir} & \textbf{t1 ind} & \textbf{param} & \textbf{db size} & \textbf{words} & \textbf{tokens} \\
+\midrule
+8 & 4 & 4 & 10,000  & GIAANN & 0.983 & 0.983 & - & 71.2M & 6.0GB & 2.9M & 3.8M \\
+8 & 4 & 4 & 100,000 & GIAANN & 0.966 & 0.966 & - & 657.6M & 45.7GB & 28.4M & 37.5M \\
+8 & 4 & 4 & 400,000 & GIAANN & 0.948 & 0.948 & - & 2413.2M & 150.1GB & 113.8M & 150.2M \\
+8 & 4 & 4 & 800,000 & GIAANN & 0.934 & 0.934 & - & 4566.5M & 269.7GB & 227.8M & 300.8M \\
+8 & 4 & 4 & 1600,000 & GIAANN & 0.918 & 0.918 & - & 8553.6M & 480.6GB & 455.1M & 601.0M \\
+- & - & - & 10,000  & RoBERTa & - & - & 0.150 & 67.3M & 257.1MB & 2.4M & 3.4M \\
+- & - & - & 100,000 & RoBERTa & - & - & 0.299 & 67.3M & 257.1MB & 23.8M & 33.6M \\
+- & - & - & 400,000 & RoBERTa & - & - & 0.369 & 67.3M & 257.1MB & 94.8M & 134.0M \\
+- & - & - & 800,000 & RoBERTa & - & - & 0.393 & 67.3M & 257.1MB & 189.7M & 268.2M \\
+- & - & - & 1600,000 & RoBERTa & - & - & 0.412 & 67.3M & 257.1MB & 380.0M & 537.0M \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 
 \clearpage
 
@@ -325,6 +376,13 @@ The tables also include the total number of trained words and tokens. There is a
       \label{fig:protov2q-oscar-train-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints}
 \end{figure}
 
+\begin{figure}[p]
+      \centering
+      \includegraphics[width=0.80\linewidth]{graphs/protov2t-oscar-train-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints.pdf}
+      \caption{GIAANN Proto 2t training-set accuracy.}
+      \label{fig:protov2t-oscar-train-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints}
+\end{figure}
+
 \clearpage
 
 \subsubsection{Test-set Accuracy}
@@ -345,15 +403,19 @@ The tables also include the total number of trained words and tokens. There is a
 
 \Cref{tab:protov2o-oscar-test-top1-accuracy-inferenceLeakyIntegrateAndFire} contains Proto v2o OSCAR-2201 Top-1 test-set accuracy for different training sizes, with targets fed as input, and prediction constraints legacy. The table also includes the total number of trained words and tokens.
 
-\Cref{tab:protov2o-oscar-test-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints} contains Proto v2o OSCAR-2201 Top-1 test-set accuracy for different training sizes, models, and prediction constraints (\texttt{1: legacy}, \texttt{2/3: predictionEnsureConnectedToPreviousPrediction=True, False}), with targets fed as input, and \texttt{sentencePredictions=False}.
+\Cref{tab:protov2o-oscar-test-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints} contains Proto v2o OSCAR-2201 Top-1 test-set accuracy for different training sizes, models, and prediction constraints (\texttt{1: legacy}, \texttt{2/3: direct/indirect - predictionEnsureConnectedToPreviousPrediction=True, False}), with targets fed as input, and \texttt{sentencePredictions=False}.
 
-\Cref{tab:protov2q-oscar-test-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints} contains Proto v2q OSCAR-2201 Top-1 test-set accuracy for different training sizes, models, and prediction constraints (\texttt{1: predictionEnsureConnectedToPreviousPredictionStrict=True}, \texttt{1: predictionEnsureConnectedToPreviousPrediction=True}, \texttt{3: indirect}), with targets fed as input, and \texttt{sentencePredictions=False}.
+\Cref{tab:protov2q-oscar-test-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints} contains Proto v2q OSCAR-2201 Top-1 test-set accuracy for different training sizes, models, and prediction constraints (\texttt{1: strict - predictionEnsureConnectedToPreviousPredictionStrict=True}, \texttt{1: direct -  predictionEnsureConnectedToPreviousPredictionStrict=False}, \texttt{3: indirect - predictionEnsureConnectedToPreviousPrediction=False}), with targets fed as input, and \texttt{sentencePredictions=False}.
+
+\Cref{tab:protov2t-oscar-test-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints} contains Proto v2t OSCAR-2201 Top-1 test-set accuracy for different training sizes, models, and prediction constraints (\texttt{1: strict - predictionEnsureConnectedToPreviousPredictionStrict=True}, \texttt{1: direct -  predictionEnsureConnectedToPreviousPredictionStrict=False}, \texttt{3: indirect - predictionEnsureConnectedToPreviousPrediction=False}), with targets fed as input, and \texttt{sentencePredictions=False}.
 
 \Cref{fig:protov2j-oscar-test-top1-accuracy-spacyPipelineOptimisations-inferenceConnectionStrengthTypes} graphs the v2j test-set eval results.
 
 \Cref{fig:protov2o-oscar-test-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints} graphs the v2o test-set eval results with \texttt{sentencePredictions=False}.
 
-\Cref{fig:protov2q-oscar-test-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints} graphs the v2q test-set eval results with \texttt{sentencePredictions=False}. The figure uses both the v2q prediction constraints strict default (\#1) and the non-strict (#2) test-set eval results.
+\Cref{fig:protov2q-oscar-test-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints} graphs the v2q test-set eval results with \texttt{sentencePredictions=False}. The figure uses both the v2q prediction constraints direct strict default (\#1) and the direct non-strict (\#2) test-set eval results.
+
+\Cref{fig:protov2t-oscar-test-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints} graphs the v2t test-set eval results with \texttt{sentencePredictions=False}. The figure uses both the v2t prediction constraints direct strict default (\#1) and the direct non-strict (\#2) test-set eval results.
 
 An additional set of results were created with \texttt{sentencePredictions=False} to generate similar context window sizes (i.e. context window size sentence independence) for the comparison with a 6-layer 512-token context RoBERTa Causal Transformer Language Model \citep{liu2019roberta} executed within TSBNLP \citep{bairesearch2022TSBNLP}.
 
@@ -474,7 +536,7 @@ An additional set of results were created with \texttt{sentencePredictions=False
 
 \begin{table}[H]
 \centering
-\caption{Proto v2o OSCAR-2201 Top-1 test-set accuracy for different training sizes, models, and prediction constraints (\texttt{1: legacy}, \texttt{2/3: predictionEnsureConnectedToPreviousPrediction=True, False}), with targets fed as input, and \texttt{sentencePredictions=False}.}
+\caption{Proto v2o OSCAR-2201 Top-1 test-set accuracy for different training sizes, models, and prediction constraints (\texttt{1: legacy}, \texttt{2/3: direct/indirect - predictionEnsureConnectedToPreviousPrediction=True, False}), with targets fed as input, and \texttt{sentencePredictions=False}.}
 \label{tab:protov2o-oscar-test-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints}
 \begin{tabular}{rrrrrrrrrrrr}
 \toprule
@@ -483,16 +545,16 @@ An additional set of results were created with \texttt{sentencePredictions=False
 8 & 4 & 4 & 10,000  & GIAANN & 0.173 & 0.168 & 0.212 & 71.2M & 6.0GB & 2.9M & 3.8M \\
 8 & 4 & 4 & 100,000 & GIAANN & 0.250 & 0.269 & 0.297 & 657.6M & 45.7GB & 28.4M & 37.5M \\
 8 & 4 & 4 & 400,000 & GIAANN & - & 0.312 & 0.330 &  2413.2M & 150.1GB & 113.8M & 150.2M \\
-- & - & - & 10,000  & RoBERTa & 0.144 & 0.144 & 0.144 & 67.3M & 257.1MB & 2.4M & 3.4M \\
-- & - & - & 100,000 & RoBERTa & 0.295 & 0.295 & 0.295 & 67.3M & 257.1MB & 23.8M & 33.6M \\
-- & - & - & 400,000 & RoBERTa & 0.366 & 0.366 & 0.366 & 67.3M & 257.1MB & 94.8M & 134.0M \\
+- & - & - & 10,000  & RoBERTa & - & - & 0.144 & 67.3M & 257.1MB & 2.4M & 3.4M \\
+- & - & - & 100,000 & RoBERTa & - & - & 0.295 & 67.3M & 257.1MB & 23.8M & 33.6M \\
+- & - & - & 400,000 & RoBERTa & - & - & 0.366 & 67.3M & 257.1MB & 94.8M & 134.0M \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \begin{table}[H]
 \centering
-\caption{Proto v2q OSCAR-2201 Top-1 test-set accuracy for different training sizes, models, and prediction constraints (\texttt{1: predictionEnsureConnectedToPreviousPredictionStrict=True}, \texttt{1: predictionEnsureConnectedToPreviousPrediction=True}, \texttt{3: indirect}), with targets fed as input, and \texttt{sentencePredictions=False}.}
+\caption{Proto v2q OSCAR-2201 Top-1 test-set accuracy for different training sizes, models, and prediction constraints (\texttt{1: strict - predictionEnsureConnectedToPreviousPredictionStrict=True}, \texttt{2: direct  predictionEnsureConnectedToPreviousPredictionStrict=False}, \texttt{3: indirect - predictionEnsureConnectedToPreviousPrediction=False}), with targets fed as input, and \texttt{sentencePredictions=False}.}
 \label{tab:protov2q-oscar-test-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints}
 \begin{tabular}{rrrrrrrrrrrr}
 \toprule
@@ -503,16 +565,36 @@ An additional set of results were created with \texttt{sentencePredictions=False
 8 & 4 & 4 & 400,000 & GIAANN & 0.330 & 0.349 & 0.349 & 2413.2M & 150.1GB & 113.8M & 150.2M \\
 8 & 4 & 4 & 800,000 & GIAANN & 0.388 & 0.402 & 0.401 & 4566.5M & 269.7GB & 227.8M & 300.8M \\
 8 & 4 & 4 & 1600,000 & GIAANN & 0.409 & 0.420 & - & 8553.6M & 480.6GB & 455.1M & 601.0M \\
-- & - & - & 10,000  & RoBERTa & 0.150 & 0.150 & 0.150 & 67.3M & 257.1MB & 2.4M & 3.4M \\
-- & - & - & 100,000 & RoBERTa & 0.299 & 0.299 & 0.299 & 67.3M & 257.1MB & 23.8M & 33.6M \\
-- & - & - & 400,000 & RoBERTa & 0.369 & 0.369 & 0.369 & 67.3M & 257.1MB & 94.8M & 134.0M \\
-- & - & - & 800,000 & RoBERTa & 0.388 & 0.388 & 0.388 & 67.3M & 257.1MB & 189.7M & 268.2M \\
-- & - & - & 1600,000 & RoBERTa & 0.407 & 0.407 & 0.407 & 67.3M & 257.1MB & 380.0M & 537.0M \\
+- & - & - & 10,000  & RoBERTa & - & - & 0.150 & 67.3M & 257.1MB & 2.4M & 3.4M \\
+- & - & - & 100,000 & RoBERTa & - & - & 0.299 & 67.3M & 257.1MB & 23.8M & 33.6M \\
+- & - & - & 400,000 & RoBERTa & - & -  & 0.369 & 67.3M & 257.1MB & 94.8M & 134.0M \\
+- & - & - & 800,000 & RoBERTa & - & - & 0.388 & 67.3M & 257.1MB & 189.7M & 268.2M \\
+- & - & - & 1600,000 & RoBERTa & -  & - & 0.407 & 67.3M & 257.1MB & 380.0M & 537.0M \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-
+\begin{table}[H]
+\centering
+\caption{Proto v2t OSCAR-2201 Top-1 test-set accuracy for different training sizes, models, and prediction constraints (\texttt{1: strict - predictionEnsureConnectedToPreviousPredictionStrict=True}, \texttt{2: direct - predictionEnsureConnectedToPreviousPredictionStrict=False}, \texttt{3: indirect - predictionEnsureConnectedToPreviousPrediction=False}), with targets fed as input, and \texttt{sentencePredictions=False}.}
+\label{tab:protov2t-oscar-test-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints}
+\begin{tabular}{rrrrrrrrrrrr}
+\toprule
+\textbf{s} & \textbf{c} & \textbf{f} & \textbf{seq} & \textbf{model} & \textbf{t1 str} & \textbf{t1 dir} & \textbf{t1 ind} & \textbf{param} & \textbf{db size} & \textbf{words} & \textbf{tokens} \\
+\midrule
+8 & 4 & 4 & 10,000  & GIAANN & 0.178 & 0.231 & - & 71.2M & 6.0GB & 2.9M & 3.8M \\
+8 & 4 & 4 & 100,000 & GIAANN & 0.292 & 0.329 & - & 657.6M & 45.7GB & 28.4M & 37.5M \\
+8 & 4 & 4 & 400,000 & GIAANN & 0.347 & 0.375 & - & 2413.2M & 150.1GB & 113.8M & 150.2M \\
+8 & 4 & 4 & 800,000 & GIAANN & 0.408 & 0.430 & - & 4566.5M & 269.7GB & 227.8M & 300.8M \\
+8 & 4 & 4 & 1600,000 & GIAANN & 0.432 & 0.450 & - & 8553.6M & 480.6GB & 455.1M & 601.0M \\
+- & - & - & 10,000  & RoBERTa & - & - & 0.150 & 67.3M & 257.1MB & 2.4M & 3.4M \\
+- & - & - & 100,000 & RoBERTa & - & - & 0.299 & 67.3M & 257.1MB & 23.8M & 33.6M \\
+- & - & - & 400,000 & RoBERTa & - & - & 0.369 & 67.3M & 257.1MB & 94.8M & 134.0M \\
+- & - & - & 800,000 & RoBERTa & - & - & 0.388 & 67.3M & 257.1MB & 189.7M & 268.2M \\
+- & - & - & 1600,000 & RoBERTa & - & - & 0.407 & 67.3M & 257.1MB & 380.0M & 537.0M \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \clearpage
 
@@ -535,6 +617,13 @@ An additional set of results were created with \texttt{sentencePredictions=False
       \includegraphics[width=0.80\linewidth]{graphs/protov2q-oscar-test-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints.pdf}
       \caption{GIAANN Proto 2q test-set accuracy.}
       \label{fig:protov2q-oscar-test-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints}
+\end{figure}
+
+\begin{figure}[p]
+      \centering
+      \includegraphics[width=0.80\linewidth]{graphs/protov2t-oscar-test-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints.pdf}
+      \caption{GIAANN Proto 2t test-set accuracy.}
+      \label{fig:protov2t-oscar-test-top1-accuracy-models-inferenceLeakyIntegrateAndFire-predictionConstraints}
 \end{figure}
 
 \clearpage
@@ -629,6 +718,8 @@ Proto v2p+ GIAANN training performance measurements were taken using an AWS inst
 \Cref{tab:protov2q-oscar-performance-models-inferenceLeakyIntegrateAndFire} contains Proto v2q OSCAR-2201 performance measurements for different training sizes, models and execution phases (train, eval test-set). TSBNLP was executed on device GPU.
 
 \Cref{tab:protov2r-oscar-performance-models-inferenceLeakyIntegrateAndFire} contains Proto v2r OSCAR-2201 performance measurements for different training sizes, models and execution phases (train, eval test-set). TSBNLP was executed on device GPU.
+
+\Cref{tab:protov2t-oscar-performance-models-inferenceLeakyIntegrateAndFire} contains Proto v2t OSCAR-2201 performance measurements for different training sizes, models and execution phases (train, eval test-set). TSBNLP was executed on device GPU.
 
 \begin{table}[H]
 \centering
@@ -895,6 +986,48 @@ Proto v2p+ GIAANN training performance measurements were taken using an AWS inst
 8 & 4 & 4 & 400,000 & GIAANN  & ts eval & 00:39:26 \\
 8 & 4 & 4 & 800,000 & GIAANN  & ts eval & 01:54:42 \\
 8 & 4 & 4 & 1600,000 & GIAANN  & ts eval & 03:35:39 \\
+- & - & - & 10,000  & RoBERTa & ts eval & 00:02:06 \\
+- & - & - & 100,000 & RoBERTa & ts eval & 00:02:10 \\
+- & - & - & 400,000 & RoBERTa & ts eval & 00:02:16 \\
+- & - & - & 800,000 & RoBERTa & ts eval & 00:02:04 \\
+- & - & - & 1600,000 & RoBERTa & ts eval & 02:03:00 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Proto v2t OSCAR-2201 performance measurements for different training sizes, models and execution phases (train, eval training-set, eval test-set).}
+\label{tab:protov2t-oscar-performance-models-inferenceLeakyIntegrateAndFire}
+\begin{tabular}{rrrrrrr}
+\toprule
+\textbf{s} & \textbf{c} & \textbf{f} & \textbf{sequences} & \textbf{model} & \textbf{phase} & \textbf{t proc} \\
+\midrule
+8 & 4 & 4 & 10,000  & GIAANN  & train   & 00:01:32 \\
+8 & 4 & 4 & 100,000 & GIAANN  & train   & 00:20:18 \\
+8 & 4 & 4 & 400,000 & GIAANN  & train   & 01:15:27 \\
+8 & 4 & 4 & 800,000 & GIAANN  & train   & 03:12:00 \\
+8 & 4 & 4 & 1600,000 & GIAANN  & train  & 07:12:25 \\
+- & - & - & 10,000  & RoBERTa & train   & 00:04:09 \\
+- & - & - & 100,000 & RoBERTa & train   & 00:40:58 \\
+- & - & - & 400,000 & RoBERTa & train   & 02:37:04 \\
+- & - & - & 800,000 & RoBERTa & train   & 05:30:45 \\
+- & - & - & 1600,000 & RoBERTa & train  & 10:41:02 \\
+8 & 4 & 4 & 10,000  & GIAANN  & tr eval & 00:04:26 \\
+8 & 4 & 4 & 100,000 & GIAANN  & tr eval & 00:15:15 \\
+8 & 4 & 4 & 400,000 & GIAANN  & tr eval & 00:48:22 \\
+8 & 4 & 4 & 800,000 & GIAANN  & tr eval & 01:30:21 \\
+8 & 4 & 4 & 1600,000 & GIAANN  & tr eval & 02:31:36 \\
+- & - & - & 10,000  & RoBERTa & tr eval & 00:02:06 \\
+- & - & - & 100,000 & RoBERTa & tr eval & 00:02:10 \\
+- & - & - & 400,000 & RoBERTa & tr eval & 00:02:16 \\
+- & - & - & 800,000 & RoBERTa & tr eval & 00:02:04 \\
+- & - & - & 1600,000 & RoBERTa & tr eval & 02:03:00 \\
+8 & 4 & 4 & 10,000  & GIAANN  & ts eval & 00:08:10 \\
+8 & 4 & 4 & 100,000 & GIAANN  & ts eval & 00:23:45 \\
+8 & 4 & 4 & 400,000 & GIAANN  & ts eval & 01:02:25 \\
+8 & 4 & 4 & 800,000 & GIAANN  & ts eval & 02:06:45 \\
+8 & 4 & 4 & 1600,000 & GIAANN  & ts eval & - \\
 - & - & - & 10,000  & RoBERTa & ts eval & 00:02:06 \\
 - & - & - & 100,000 & RoBERTa & ts eval & 00:02:10 \\
 - & - & - & 400,000 & RoBERTa & ts eval & 00:02:16 \\

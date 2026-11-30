@@ -32,6 +32,7 @@ class BenchmarkTests(unittest.TestCase):
 			settings = dict(matchesPerSequence=benchmarkTestFirstMatches, **benchmarkTestNativeRequired, databaseFolder=str(self.database), observedColumnsDir=str(self.database/'observedColumns'), conceptColumnsDictFile=str(self.database/'columns'), conceptFeaturesDictFile=str(self.database/'features'), inferencePromptFile=str(self.database/'inference.txt'), inferencePromptFileName='inference.txt', databaseFolderTemplate='../databaseTemplate', failureMarker=str(self.marker), writeMarker=str(self.writeMarker), failingMatches=benchmarkTestSecondMatches, testDelay=benchmarkTestSequenceDelay, testTokens=benchmarkTestTokensPerSequence, numSeedTokensInference=benchmarkTestSeedTokens, inferenceChunksSequenceCount=benchmarkTestChunkSize, inferenceWorkersCount=benchmarkTestWorkerCount)
 			for name in ('columns', 'features'):
 				(self.database / name).touch()
+			settings.update(optimisationInferenceWorkersUseObservedSourceIndexDirectory=False, useGPUcustomSparseTensorDriver=False, useGPUCPUhybridCustomSparseTensorDriver=False)
 			nativeDefs = (benchmarkDirectory.parent / benchmarkProtoDirectory / (benchmarkCommonModule + benchmarkPythonExtension)).read_text()
 			constants = next(node for node in ast.parse(nativeDefs).body if isinstance(node, ast.If) and ast.unparse(node.test) == 'optimisationInferenceChunks or optimisationInferenceWorkers')
 			text = benchmarkNewline.join(name + ' = ' + repr(value) for name,value in settings.items()) + benchmarkNewline

@@ -106,6 +106,9 @@ def prepareInferenceChunks():
 		selected = [line for line, sequence in zip(lines, parsed) if len(sequence) >= numSeedTokensInference + inferencePromptExpectedSequencesPerLine]
 		if(not selected):
 			raise RuntimeError(inferenceChunksErrorPrompt + str(prompt))
+		if(optimisationInferenceWorkersUseObservedSourceIndexDirectory):
+			import GIAANNcmn_observedSourceIndexFiles
+			GIAANNcmn_observedSourceIndexFiles.prepareObservedSourceIndex()
 		outputRoot = Path(tempfile.gettempdir()).resolve() if inferenceChunksOutputDirectory is None else Path(inferenceChunksOutputDirectory).resolve()
 		source = Path(__file__).resolve().parent
 		if(not outputRoot.is_dir() or outputRoot.is_relative_to(source.parent) or outputRoot.is_relative_to(Path(databaseFolder).resolve())):

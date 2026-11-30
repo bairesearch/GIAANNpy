@@ -831,4 +831,7 @@ AUTORESEARCH; - examine the GIAANN project and its paper (including git history)
 	- add option inferenceUpgradeCombineNativeAndObservedSourceVotes (enabled) - use the same two votes, but allow the other cells representing the last observed token to nominate candidates through their own trained connections. Their candidate can win even when the baseline predicts a different token or abstains.
 	- add option trainUpgradeLearnEightLagInputs (disabled) - during training, each target cell learns which tokens send it input at each of the eight preceding positions. During inference, a cell needs a learned connection from the latest token and gains support when earlier tokens also match their learned positions. 
 	- add option inferenceUpgradeApplyBranchVoteOnce (disabled) - apply the learned branch evidence once when combining it with the other prediction scores. The current code counts that evidence twice when both branch-mixing paths are active.
-
+- patch set inferenceUseNextTokenPredictionsOrTargetsToActivateNextColumnFeatures:inferenceConnectionsStrengthBoolean=False
+- implement option optimisationInferenceWorkersUseObservedSourceIndexDirectory - build the observed-source index once from the trained database before launching workers, point inferenceBeamSearchObservedSourceIndexDirectory at that shared index, and check each requested connection file directly. Automatically set inferenceBeamSearchObservedSourceIndexDirectory to a subfolder called ObservedSourceIndexDirectory within the database folder.
+- patch useDrawNetworkIndependently settings
+- update paper

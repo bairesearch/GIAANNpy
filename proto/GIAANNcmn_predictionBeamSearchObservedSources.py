@@ -209,7 +209,7 @@ def sumByCell(parts, weights):
 
 class SourceIndex:
 	"""Cell ordinals sort first by emitted subword, then by column and prime status."""
-	def __init__(self, database):
+	def __init__(self, database, useMappedIndex=True):
 		if(inferenceBeamSearchObservedSources or inferenceUpgradeObservedSources):
 			if(any(type(size) is not int or size <= inferenceBeamSearchZero for size in (inferenceBeamSearchObservedSourceRowCache, inferenceBeamSearchObservedSourcePoolCache))):
 				raise ValueError(inferenceBeamSearchInvalidParameter)
@@ -221,8 +221,11 @@ class SourceIndex:
 			self.database = database
 			if(database.f != database.c + inferenceBeamSearchOne or any(database.conceptFeaturesDict[word] != col + inferenceBeamSearchOne for col, word in enumerate(database.conceptColumnsList))):
 				raise RuntimeError(inferenceBeamSearchObservedSourceInvalidIndex)
-			self.mapped = inferenceBeamSearchObservedSourceIndexDirectory is not None
+			self.mapped = useMappedIndex and inferenceBeamSearchObservedSourceIndexDirectory is not None
 			if(self.mapped):
+				if(optimisationInferenceWorkersUseObservedSourceIndexDirectory):
+					import GIAANNcmn_observedSourceIndexFiles
+					GIAANNcmn_observedSourceIndexFiles.prepareObservedSourceIndex(database)
 				self.loadMapped(Path(inferenceBeamSearchObservedSourceIndexDirectory))
 			else:
 				self.loadNative()
@@ -235,9 +238,7 @@ class SourceIndex:
 
 	def loadMapped(self, directory):
 		if(inferenceBeamSearchObservedSources or inferenceUpgradeObservedSources):
-			digests = [hashlib.sha256(Path(file).read_bytes()).hexdigest() for file in (conceptColumnsDictFile, conceptFeaturesDictFile)]
-			expected = dict(zip(inferenceBeamSearchObservedSourceManifestKeys, (inferenceBeamSearchObservedSourceIndexVersion, str(Path(databaseFolder).resolve()), self.database.c, self.database.f, arrayIndexSegmentSoma, digests)))
-			if(json.loads((directory / inferenceBeamSearchObservedSourceIndexFile).read_text()) != expected):
+			if(json.loads((directory / inferenceBeamSearchObservedSourceIndexFile).read_text()) != self.indexManifest()):
 				raise RuntimeError(inferenceBeamSearchObservedSourceInvalidIndex)
 			for name, dtype in zip(inferenceBeamSearchObservedSourceArrays, (np.integer, np.floating, np.integer, np.integer, np.integer, np.floating, np.integer, np.integer, np.floating), strict=True):
 				array = np.asarray(np.load(directory / (name + inferenceBeamSearchObservedSourceArraySuffix), mmap_mode=inferenceBeamSearchObservedSourceMapMode, allow_pickle=False))
@@ -253,6 +254,12 @@ class SourceIndex:
 			if(not np.array_equal(self.lex, self.keys.searchsorted(wordBoundaries))):
 				raise RuntimeError(inferenceBeamSearchObservedSourceInvalidIndex)
 		return
+
+	def indexManifest(self):
+		if(inferenceBeamSearchObservedSources or inferenceUpgradeObservedSources):
+			digests = [hashlib.sha256(Path(file).read_bytes()).hexdigest() for file in (conceptColumnsDictFile, conceptFeaturesDictFile)]
+			manifest = dict(zip(inferenceBeamSearchObservedSourceManifestKeys, (inferenceBeamSearchObservedSourceIndexVersion, str(Path(databaseFolder).resolve()), self.database.c, self.database.f, arrayIndexSegmentSoma, digests)))
+		return manifest
 
 	def loadNative(self):
 		if(inferenceBeamSearchObservedSources or inferenceUpgradeObservedSources):
@@ -300,9 +307,10 @@ class SourceIndex:
 			result = self.distribution(targets, strengths)
 		return result
 
-	def nativeRow(self, source):
+	def nativeRow(self, source, tensor=None):
 		if(inferenceBeamSearchObservedSources or inferenceUpgradeObservedSources):
-			tensor = self.loadSourceTensor(source)
+			if(tensor is None):
+				tensor = self.loadSourceTensor(source)
 			if(tensor is not None):
 				prop, branch, segment, columns, features = tensor.indices().cpu().numpy()
 				values = tensor.values().cpu().numpy()
