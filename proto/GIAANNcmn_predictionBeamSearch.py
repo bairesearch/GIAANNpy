@@ -21,6 +21,7 @@ import torch as pt
 import time
 
 from GIAANNcmn_globalDefs import *
+import GIAANNcmn_segmentDistances as segmentDistances
 if(inferenceContextLikelihood):
 	import GIAANNcmn_predictionContextLikelihood
 if(inferenceReviewPatch15TokenTransitionPrior):
@@ -804,7 +805,7 @@ def calculateRequiredSegmentConstraintActivation(stateFeatures):
 def calculateLastSegmentConstraintIndex():
 	result = None
 	if(enforceActivationAcrossSegmentsIgnoreInternalColumn):
-		result = arrayIndexSegmentAdjacentColumn
+		result = segmentDistances.adjacentColumnSegment
 	else:
 		result = arrayIndexSegmentLast
 	return result

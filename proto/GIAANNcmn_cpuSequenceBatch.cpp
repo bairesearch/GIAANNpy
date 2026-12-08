@@ -19,6 +19,7 @@ GIA ANN common cpu Sequence Batch
 
 // Ordered sequence-batch training kernels. Python supplies feature switches, limits and errors.
 #include <ATen/ATen.h>
+#include "GIAANNcmn_segmentDistances.hpp"
 #include <ATen/Parallel.h>
 #include <torch/csrc/utils/pybind.h>
 #include <pybind11/stl.h>
@@ -192,7 +193,7 @@ std::vector<at::Tensor> mergeSequenceBatch(bool optimiseTrainSequenceBatch, cons
 	return result;
 }
 
-at::Tensor createTemporalConnections(bool optimiseTrainSequenceBatch, const at::Tensor& active, const at::Tensor& columns, const at::Tensor& words, int64_t cs, int64_t fs, bool includeSameTime, bool allowSelf, bool nextWordOnly, bool nextColumnOnly, bool useSANI, int64_t lastInputSegment, int64_t mode, int64_t columnsMode, int64_t featuresMode, int64_t combinedMode, int64_t columnSegments, int64_t featureSegments, bool internalColumns, bool linkFirstColumn, bool linkFirstFeature, int64_t lastColumnSegment, int64_t maximumSegments, int64_t grainSize, bool patchTrainColumnStepsRepeatedColumns, const std::optional<at::Tensor>& columnSteps, const std::string& invalid)
+at::Tensor createTemporalConnections(bool optimiseTrainSequenceBatch, const at::Tensor& active, const at::Tensor& columns, const at::Tensor& words, int64_t cs, int64_t fs, bool includeSameTime, bool allowSelf, bool nextWordOnly, bool nextColumnOnly, bool useSANI, int64_t lastInputSegment, int64_t mode, int64_t columnsMode, int64_t featuresMode, int64_t combinedMode, int64_t columnSegments, int64_t featureSegments, bool internalColumns, bool linkFirstColumn, bool linkFirstFeature, int64_t lastColumnSegment, int64_t columnsPerSegment, int64_t featuresPerSegment, bool hasSoma, int64_t maximumSegments, int64_t grainSize, bool patchTrainColumnStepsRepeatedColumns, const std::optional<at::Tensor>& columnSteps, const std::string& invalid)
 {
 	at::Tensor result;
 	TORCH_CHECK(optimiseTrainSequenceBatch, invalid);
@@ -206,7 +207,7 @@ at::Tensor createTemporalConnections(bool optimiseTrainSequenceBatch, const at::
 		TORCH_CHECK(branches > 0 && segments > 0 && segments <= maximumSegments && maximumSegments < std::numeric_limits<uint64_t>::digits && grainSize > 0, invalid);
 		TORCH_CHECK(lastInputSegment >= 0 && lastInputSegment < segments && lastColumnSegment >= 0 && lastColumnSegment < segments, invalid);
 		TORCH_CHECK(!useSANI || mode == columnsMode || mode == featuresMode || mode == combinedMode, invalid);
-		TORCH_CHECK(columnSegments >= 0 && columnSegments <= segments && featureSegments > 0 && featureSegments <= segments, invalid);
+		TORCH_CHECK(columnsPerSegment > 0 && featuresPerSegment > 0 && columnSegments >= 0 && columnSegments <= segments && featureSegments > 0 && featureSegments <= segments, invalid);
 		TORCH_CHECK(mode != combinedMode || columnSegments + featureSegments == segments, invalid);
 		TORCH_CHECK(cs <= std::numeric_limits<int64_t>::max() / fs, invalid);
 		const int64_t neurons = cs * fs;
@@ -293,12 +294,13 @@ at::Tensor createTemporalConnections(bool optimiseTrainSequenceBatch, const at::
 			uint64_t selected = 0;
 			if(permitted)
 			{
-				const int64_t distance = std::max<int64_t>(1, targetWord - sourceWord);
+				const int64_t distance = segmentDistances::featureDistance(targetWord - sourceWord, featuresPerSegment);
 				int64_t conceptDistance = std::abs(targetConcept - sourceConcept);
 				if(patchTrainColumnStepsRepeatedColumns)
 				{
 					conceptDistance = std::abs(columnStepData[targetConcept] - columnStepData[sourceConcept]);
 				}
+				conceptDistance = segmentDistances::columnDistance(conceptDistance, columnsPerSegment, mode != combinedMode || internalColumns);
 				if(!useSANI)
 				{
 					selected = uint64_t(1);

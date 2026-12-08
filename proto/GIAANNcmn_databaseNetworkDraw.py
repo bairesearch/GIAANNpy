@@ -25,6 +25,7 @@ import torch as pt
 import GIAANNcmn_sparseTensors
 
 from GIAANNcmn_globalDefs import *
+import GIAANNcmn_segmentDistances as segmentDistances
 import GIAANNcmn_databaseNetwork
 
 
@@ -377,7 +378,7 @@ def drawExcitatoryFeatureNeurons(sequenceObservedColumns, observedColumnsDict, d
 				if(drawRelationTypes):
 					if not primeConceptNeuronFeature:
 						if(useSANI and useSANIcolumns):
-							segmentIndex = arrayIndexSegmentAdjacentColumn #arrayIndexSegmentAdjacentColumn has a higher probability of being filled than arrayIndexSegmentLast
+							segmentIndex = segmentDistances.adjacentColumnSegment
 						else:
 							segmentIndex = arrayIndexSegmentLast
 						if(databaseNetworkObject.arrayIndexPropertiesPosIndex is not None):
@@ -441,7 +442,7 @@ def drawExcitatoryFeatureNeurons(sequenceObservedColumns, observedColumnsDict, d
 			if(drawRelationTypes):
 				relationSegmentIndex = arrayIndexSegmentLast
 				if(useSANI and useSANIcolumns):
-					relationSegmentIndex = arrayIndexSegmentAdjacentColumn
+					relationSegmentIndex = segmentDistances.adjacentColumnSegment
 				if(databaseNetworkObject.arrayIndexPropertiesPosIndex is not None):
 					if(drawSequenceObservedColumns):
 						sourceFeatureNeurons = selectDrawBranch(sequenceObservedColumns.featureNeurons, drawBranches)

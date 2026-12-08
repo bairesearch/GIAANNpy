@@ -43,8 +43,8 @@ def recordSource(database, connections):
 		selectedIndices = pt.stack((indices[contextRoutedBranchesZero,mask],indices[inferenceContextLikelihoodColumnDimension,mask],indices[inferenceContextLikelihoodFeatureDimension,mask]))
 		selected = GIAANNcmn_contextRoutedBranches.selectBranches(database, selectedIndices)
 		keys = selectedIndices[contextRoutedBranchesOne,selected]*database.f+selectedIndices[-contextRoutedBranchesOne,selected]
-		# The soma segment records source distance one; undo precisely the native training multiplier.
-		counts = values[mask][selected].to(pt.float64)*(contextRoutedBranchesOne+trainConnectionStrengthProximityDistanceOffset)**trainConnectionStrengthProximityExponent/trainConnectionStrengthProximityScale
+		import GIAANNcmn_predictionContextLikelihood
+		counts = GIAANNcmn_predictionContextLikelihood.calculateFeatureOccurrenceCounts(values[mask][selected], indices[inferenceContextLikelihoodSegmentDimension,mask][selected])
 		keys,order = keys.sort()
 		counts = counts[order]
 		if(not pt.isfinite(counts).all() or (counts <= contextRoutedBranchesZero).any() or (keys[contextRoutedBranchesOne:] == keys[:-contextRoutedBranchesOne]).any()):

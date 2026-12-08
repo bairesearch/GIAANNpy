@@ -89,7 +89,6 @@ The following version notes record changes to the defaults introduced during GIA
 \begin{itemize}
 	\item add option \texttt{inferenceContextLikelihood:inferenceColumnLikelihood} (enabled) - adds evidence from existing trained column-segment connections beyond the local five-token context window. Its weight is inferenceColumnLikelihoodWeight = 0.125.
 	\item add option \texttt{inferenceContextLikelihood:inferenceLikelihoodCalibration} (enabled) - takes the square root of neuron scores before the existing aggregation by output token. This softens score differences. Its exponent is inferenceLikelihoodCalibrationExponent = 0.5.
-	\item enable \texttt{patchTrainColumnStepsRepeatedColumns}.
 \end{itemize}
 
 \subsection{proto v2t+ settings}
@@ -297,12 +296,12 @@ The tables also include the total number of trained words and tokens. There is a
 \toprule
 \textbf{s} & \textbf{c} & \textbf{f} & \textbf{seq} & \textbf{model} & \textbf{t1 leg} & \textbf{t1 dir} & \textbf{t1 ind} & \textbf{param} & \textbf{db size} & \textbf{words} & \textbf{tokens} \\
 \midrule
-8 & 4 & 4 & 10,000  & GIAANN & 0.980 & 0.983 & 0.983 & 71.2M & 6.0GB & 2.9M & 3.8M \\
-8 & 4 & 4 & 100,000 & GIAANN & 0.962 & 0.966 & 0.966 & 657.6M & 45.7GB & 28.4M & 37.5M \\
-8 & 4 & 4 & 400,000 & GIAANN & - & 0.948 & 0.948 & 2413.2M & 150.1GB & 113.8M & 150.2M \\
-- & - & - & 10,000  & RoBERTa & - & - & 0.150 & 67.3M & 257.1MB & 2.4M & 3.4M \\
-- & - & - & 100,000 & RoBERTa & - & - & 0.299 & 67.3M & 257.1MB & 23.8M & 33.6M \\
-- & - & - & 400,000 & RoBERTa & - & - & 0.369 & 67.3M & 257.1MB & 94.8M & 134.0M \\
+8 & 4 & 4 & 10k  & GIAANN & 0.980 & 0.983 & 0.983 & 71.2M & 6.0GB & 2.9M & 3.8M \\
+8 & 4 & 4 & 100k & GIAANN & 0.962 & 0.966 & 0.966 & 657.6M & 45.7GB & 28.4M & 37.5M \\
+8 & 4 & 4 & 400k & GIAANN & - & 0.948 & 0.948 & 2413.2M & 150.1GB & 113.8M & 150.2M \\
+- & - & - & 10k  & RoBERTa & - & - & 0.150 & 67.3M & 257.1MB & 2.4M & 3.4M \\
+- & - & - & 100k & RoBERTa & - & - & 0.299 & 67.3M & 257.1MB & 23.8M & 33.6M \\
+- & - & - & 400k & RoBERTa & - & - & 0.369 & 67.3M & 257.1MB & 94.8M & 134.0M \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -316,16 +315,16 @@ The tables also include the total number of trained words and tokens. There is a
 \toprule
 \textbf{s} & \textbf{c} & \textbf{f} & \textbf{seq} & \textbf{model} & \textbf{t1 str} & \textbf{t1 dir} & \textbf{t1 ind} & \textbf{param} & \textbf{db size} & \textbf{words} & \textbf{tokens} \\
 \midrule
-8 & 4 & 4 & 10,000  & GIAANN & 0.983 & 0.983 & 0.983 & 71.2M & 6.0GB & 2.9M & 3.8M \\
-8 & 4 & 4 & 100,000 & GIAANN & 0.966 & 0.966 & 0.966 & 657.6M & 45.7GB & 28.4M & 37.5M \\
-8 & 4 & 4 & 400,000 & GIAANN & 0.948 & 0.948 & 0.948 & 2413.2M & 150.1GB & 113.8M & 150.2M \\
-8 & 4 & 4 & 800,000 & GIAANN & 0.934 & 0.934 & 0.935 & 4566.5M & 269.7GB & 227.8M & 300.8M \\
-8 & 4 & 4 & 1600,000 & GIAANN & 0.918 & - & -  & 8553.6M & 480.6GB & 455.1M & 601.0M \\
-- & - & - & 10,000  & RoBERTa & - & - & 0.150 & 67.3M & 257.1MB & 2.4M & 3.4M \\
-- & - & - & 100,000 & RoBERTa & - & - & 0.299 & 67.3M & 257.1MB & 23.8M & 33.6M \\
-- & - & - & 400,000 & RoBERTa & - & - & 0.369 & 67.3M & 257.1MB & 94.8M & 134.0M \\
-- & - & - & 800,000 & RoBERTa & - & - & 0.393 & 67.3M & 257.1MB & 189.7M & 268.2M \\
-- & - & - & 1600,000 & RoBERTa & - & - & 0.412 & 67.3M & 257.1MB & 380.0M & 537.0M \\
+8 & 4 & 4 & 10k  & GIAANN & 0.983 & 0.983 & 0.983 & 71.2M & 6.0GB & 2.9M & 3.8M \\
+8 & 4 & 4 & 100k & GIAANN & 0.966 & 0.966 & 0.966 & 657.6M & 45.7GB & 28.4M & 37.5M \\
+8 & 4 & 4 & 400k & GIAANN & 0.948 & 0.948 & 0.948 & 2413.2M & 150.1GB & 113.8M & 150.2M \\
+8 & 4 & 4 & 800k & GIAANN & 0.934 & 0.934 & 0.935 & 4566.5M & 269.7GB & 227.8M & 300.8M \\
+8 & 4 & 4 & 1600k & GIAANN & 0.918 & 0.918 & 0.918 & 8553.6M & 480.6GB & 455.1M & 601.0M \\
+- & - & - & 10k  & RoBERTa & - & - & 0.150 & 67.3M & 257.1MB & 2.4M & 3.4M \\
+- & - & - & 100k & RoBERTa & - & - & 0.299 & 67.3M & 257.1MB & 23.8M & 33.6M \\
+- & - & - & 400k & RoBERTa & - & - & 0.369 & 67.3M & 257.1MB & 94.8M & 134.0M \\
+- & - & - & 800k & RoBERTa & - & - & 0.393 & 67.3M & 257.1MB & 189.7M & 268.2M \\
+- & - & - & 1600k & RoBERTa & - & - & 0.412 & 67.3M & 257.1MB & 380.0M & 537.0M \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -338,16 +337,16 @@ The tables also include the total number of trained words and tokens. There is a
 \toprule
 \textbf{s} & \textbf{c} & \textbf{f} & \textbf{seq} & \textbf{model} & \textbf{t1 str} & \textbf{t1 dir} & \textbf{t1 ind} & \textbf{param} & \textbf{db size} & \textbf{words} & \textbf{tokens} \\
 \midrule
-8 & 4 & 4 & 10,000  & GIAANN & 0.983 & 0.983 & - & 71.2M & 6.0GB & 2.9M & 3.8M \\
-8 & 4 & 4 & 100,000 & GIAANN & 0.966 & 0.966 & - & 657.6M & 45.7GB & 28.4M & 37.5M \\
-8 & 4 & 4 & 400,000 & GIAANN & 0.948 & 0.948 & - & 2413.2M & 150.1GB & 113.8M & 150.2M \\
-8 & 4 & 4 & 800,000 & GIAANN & 0.934 & 0.934 & - & 4566.5M & 269.7GB & 227.8M & 300.8M \\
-8 & 4 & 4 & 1600,000 & GIAANN & 0.918 & 0.918 & - & 8553.6M & 480.6GB & 455.1M & 601.0M \\
-- & - & - & 10,000  & RoBERTa & - & - & 0.150 & 67.3M & 257.1MB & 2.4M & 3.4M \\
-- & - & - & 100,000 & RoBERTa & - & - & 0.299 & 67.3M & 257.1MB & 23.8M & 33.6M \\
-- & - & - & 400,000 & RoBERTa & - & - & 0.369 & 67.3M & 257.1MB & 94.8M & 134.0M \\
-- & - & - & 800,000 & RoBERTa & - & - & 0.393 & 67.3M & 257.1MB & 189.7M & 268.2M \\
-- & - & - & 1600,000 & RoBERTa & - & - & 0.412 & 67.3M & 257.1MB & 380.0M & 537.0M \\
+8 & 4 & 4 & 10k  & GIAANN & 0.983 & 0.983 & - & 71.2M & 6.0GB & 2.9M & 3.8M \\
+8 & 4 & 4 & 100k & GIAANN & 0.966 & 0.966 & - & 657.6M & 45.7GB & 28.4M & 37.5M \\
+8 & 4 & 4 & 400k & GIAANN & 0.948 & 0.948 & - & 2413.2M & 150.1GB & 113.8M & 150.2M \\
+8 & 4 & 4 & 800k & GIAANN & 0.934 & 0.934 & - & 4566.5M & 269.7GB & 227.8M & 300.8M \\
+8 & 4 & 4 & 1600k & GIAANN & 0.918 & 0.918 & - & 8553.6M & 480.6GB & 455.1M & 601.0M \\
+- & - & - & 10k  & RoBERTa & - & - & 0.150 & 67.3M & 257.1MB & 2.4M & 3.4M \\
+- & - & - & 100k & RoBERTa & - & - & 0.299 & 67.3M & 257.1MB & 23.8M & 33.6M \\
+- & - & - & 400k & RoBERTa & - & - & 0.369 & 67.3M & 257.1MB & 94.8M & 134.0M \\
+- & - & - & 800k & RoBERTa & - & - & 0.393 & 67.3M & 257.1MB & 189.7M & 268.2M \\
+- & - & - & 1600k & RoBERTa & - & - & 0.412 & 67.3M & 257.1MB & 380.0M & 537.0M \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -542,12 +541,12 @@ An additional set of results were created with \texttt{sentencePredictions=False
 \toprule
 \textbf{s} & \textbf{c} & \textbf{f} & \textbf{seq} & \textbf{model} & \textbf{t1 leg} & \textbf{t1 dir} & \textbf{t1 ind} & \textbf{param} & \textbf{db size} & \textbf{words} & \textbf{tokens} \\
 \midrule
-8 & 4 & 4 & 10,000  & GIAANN & 0.173 & 0.168 & 0.212 & 71.2M & 6.0GB & 2.9M & 3.8M \\
-8 & 4 & 4 & 100,000 & GIAANN & 0.250 & 0.269 & 0.297 & 657.6M & 45.7GB & 28.4M & 37.5M \\
-8 & 4 & 4 & 400,000 & GIAANN & - & 0.312 & 0.330 &  2413.2M & 150.1GB & 113.8M & 150.2M \\
-- & - & - & 10,000  & RoBERTa & - & - & 0.144 & 67.3M & 257.1MB & 2.4M & 3.4M \\
-- & - & - & 100,000 & RoBERTa & - & - & 0.295 & 67.3M & 257.1MB & 23.8M & 33.6M \\
-- & - & - & 400,000 & RoBERTa & - & - & 0.366 & 67.3M & 257.1MB & 94.8M & 134.0M \\
+8 & 4 & 4 & 10k  & GIAANN & 0.173 & 0.168 & 0.212 & 71.2M & 6.0GB & 2.9M & 3.8M \\
+8 & 4 & 4 & 100k & GIAANN & 0.250 & 0.269 & 0.297 & 657.6M & 45.7GB & 28.4M & 37.5M \\
+8 & 4 & 4 & 400k & GIAANN & - & 0.312 & 0.330 & 2413.2M & 150.1GB & 113.8M & 150.2M \\
+- & - & - & 10k  & RoBERTa & - & - & 0.144 & 67.3M & 257.1MB & 2.4M & 3.4M \\
+- & - & - & 100k & RoBERTa & - & - & 0.295 & 67.3M & 257.1MB & 23.8M & 33.6M \\
+- & - & - & 400k & RoBERTa & - & - & 0.366 & 67.3M & 257.1MB & 94.8M & 134.0M \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -560,16 +559,16 @@ An additional set of results were created with \texttt{sentencePredictions=False
 \toprule
 \textbf{s} & \textbf{c} & \textbf{f} & \textbf{seq} & \textbf{model} & \textbf{t1 str} & \textbf{t1 dir} & \textbf{t1 ind} & \textbf{param} & \textbf{db size} & \textbf{words} & \textbf{tokens} \\
 \midrule
-8 & 4 & 4 & 10,000  & GIAANN & 0.172 & 0.214 & 0.216 & 71.2M & 6.0GB & 2.9M & 3.8M \\
-8 & 4 & 4 & 100,000 & GIAANN & 0.279 & 0.307 & 0.307 & 657.6M & 45.7GB & 28.4M & 37.5M \\
-8 & 4 & 4 & 400,000 & GIAANN & 0.330 & 0.349 & 0.349 & 2413.2M & 150.1GB & 113.8M & 150.2M \\
-8 & 4 & 4 & 800,000 & GIAANN & 0.388 & 0.402 & 0.401 & 4566.5M & 269.7GB & 227.8M & 300.8M \\
-8 & 4 & 4 & 1600,000 & GIAANN & 0.409 & 0.420 & - & 8553.6M & 480.6GB & 455.1M & 601.0M \\
-- & - & - & 10,000  & RoBERTa & - & - & 0.150 & 67.3M & 257.1MB & 2.4M & 3.4M \\
-- & - & - & 100,000 & RoBERTa & - & - & 0.299 & 67.3M & 257.1MB & 23.8M & 33.6M \\
-- & - & - & 400,000 & RoBERTa & - & -  & 0.369 & 67.3M & 257.1MB & 94.8M & 134.0M \\
-- & - & - & 800,000 & RoBERTa & - & - & 0.388 & 67.3M & 257.1MB & 189.7M & 268.2M \\
-- & - & - & 1600,000 & RoBERTa & -  & - & 0.407 & 67.3M & 257.1MB & 380.0M & 537.0M \\
+8 & 4 & 4 & 10k  & GIAANN & 0.172 & 0.214 & 0.216 & 71.2M & 6.0GB & 2.9M & 3.8M \\
+8 & 4 & 4 & 100k & GIAANN & 0.279 & 0.307 & 0.307 & 657.6M & 45.7GB & 28.4M & 37.5M \\
+8 & 4 & 4 & 400k & GIAANN & 0.330 & 0.349 & 0.349 & 2413.2M & 150.1GB & 113.8M & 150.2M \\
+8 & 4 & 4 & 800k & GIAANN & 0.388 & 0.402 & 0.401 & 4566.5M & 269.7GB & 227.8M & 300.8M \\
+8 & 4 & 4 & 1600k & GIAANN & 0.409 & 0.420 & 0.420 & 8553.6M & 480.6GB & 455.1M & 601.0M \\
+- & - & - & 10k  & RoBERTa & - & - & 0.150 & 67.3M & 257.1MB & 2.4M & 3.4M \\
+- & - & - & 100k & RoBERTa & - & - & 0.299 & 67.3M & 257.1MB & 23.8M & 33.6M \\
+- & - & - & 400k & RoBERTa & - & -  & 0.369 & 67.3M & 257.1MB & 94.8M & 134.0M \\
+- & - & - & 800k & RoBERTa & - & - & 0.388 & 67.3M & 257.1MB & 189.7M & 268.2M \\
+- & - & - & 1600k & RoBERTa & -  & - & 0.407 & 67.3M & 257.1MB & 380.0M & 537.0M \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -582,16 +581,16 @@ An additional set of results were created with \texttt{sentencePredictions=False
 \toprule
 \textbf{s} & \textbf{c} & \textbf{f} & \textbf{seq} & \textbf{model} & \textbf{t1 str} & \textbf{t1 dir} & \textbf{t1 ind} & \textbf{param} & \textbf{db size} & \textbf{words} & \textbf{tokens} \\
 \midrule
-8 & 4 & 4 & 10,000  & GIAANN & 0.178 & 0.231 & - & 71.2M & 6.0GB & 2.9M & 3.8M \\
-8 & 4 & 4 & 100,000 & GIAANN & 0.292 & 0.329 & - & 657.6M & 45.7GB & 28.4M & 37.5M \\
-8 & 4 & 4 & 400,000 & GIAANN & 0.347 & 0.375 & - & 2413.2M & 150.1GB & 113.8M & 150.2M \\
-8 & 4 & 4 & 800,000 & GIAANN & 0.408 & 0.430 & - & 4566.5M & 269.7GB & 227.8M & 300.8M \\
-8 & 4 & 4 & 1600,000 & GIAANN & 0.432 & 0.450 & - & 8553.6M & 480.6GB & 455.1M & 601.0M \\
-- & - & - & 10,000  & RoBERTa & - & - & 0.150 & 67.3M & 257.1MB & 2.4M & 3.4M \\
-- & - & - & 100,000 & RoBERTa & - & - & 0.299 & 67.3M & 257.1MB & 23.8M & 33.6M \\
-- & - & - & 400,000 & RoBERTa & - & - & 0.369 & 67.3M & 257.1MB & 94.8M & 134.0M \\
-- & - & - & 800,000 & RoBERTa & - & - & 0.388 & 67.3M & 257.1MB & 189.7M & 268.2M \\
-- & - & - & 1600,000 & RoBERTa & - & - & 0.407 & 67.3M & 257.1MB & 380.0M & 537.0M \\
+8 & 4 & 4 & 10k  & GIAANN & 0.178 & 0.231 & - & 71.2M & 6.0GB & 2.9M & 3.8M \\
+8 & 4 & 4 & 100k & GIAANN & 0.292 & 0.329 & - & 657.6M & 45.7GB & 28.4M & 37.5M \\
+8 & 4 & 4 & 400k & GIAANN & 0.347 & 0.375 & - & 2413.2M & 150.1GB & 113.8M & 150.2M \\
+8 & 4 & 4 & 800k & GIAANN & 0.408 & 0.430 & - & 4566.5M & 269.7GB & 227.8M & 300.8M \\
+8 & 4 & 4 & 1600k & GIAANN & 0.432 & 0.450 & - & 8553.6M & 480.6GB & 455.1M & 601.0M \\
+- & - & - & 10k  & RoBERTa & - & - & 0.150 & 67.3M & 257.1MB & 2.4M & 3.4M \\
+- & - & - & 100k & RoBERTa & - & - & 0.299 & 67.3M & 257.1MB & 23.8M & 33.6M \\
+- & - & - & 400k & RoBERTa & - & - & 0.369 & 67.3M & 257.1MB & 94.8M & 134.0M \\
+- & - & - & 800k & RoBERTa & - & - & 0.388 & 67.3M & 257.1MB & 189.7M & 268.2M \\
+- & - & - & 1600k & RoBERTa & - & - & 0.407 & 67.3M & 257.1MB & 380.0M & 537.0M \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1027,7 +1026,7 @@ Proto v2p+ GIAANN training performance measurements were taken using an AWS inst
 8 & 4 & 4 & 100,000 & GIAANN  & ts eval & 00:23:45 \\
 8 & 4 & 4 & 400,000 & GIAANN  & ts eval & 01:02:25 \\
 8 & 4 & 4 & 800,000 & GIAANN  & ts eval & 02:06:45 \\
-8 & 4 & 4 & 1600,000 & GIAANN  & ts eval & - \\
+8 & 4 & 4 & 1600,000 & GIAANN  & ts eval & 04:42:41 \\
 - & - & - & 10,000  & RoBERTa & ts eval & 00:02:06 \\
 - & - & - & 100,000 & RoBERTa & ts eval & 00:02:10 \\
 - & - & - & 400,000 & RoBERTa & ts eval & 00:02:16 \\

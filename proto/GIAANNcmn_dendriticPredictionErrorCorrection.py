@@ -26,6 +26,7 @@ following training pass applies their accumulated projected synaptic updates.
 
 from types import SimpleNamespace
 from GIAANNcmn_globalDefs import *
+import GIAANNcmn_segmentDistances as segmentDistances
 
 
 def initialiseSequence(databaseNetworkObject, sequenceIndex):
@@ -341,13 +342,13 @@ def calculateProspectiveImpulseMask(segments, tokenDistances, columnDistances):
 			raise RuntimeError(dendriticCorrectionInvalidTrace)
 		result = pt.zeros_like(segments, dtype=pt.bool)
 		if(useSANIfeatures or useSANIfeaturesAndColumns):
-			firstFeature = arrayNumberOfSegmentsColumnDistance if useSANIfeaturesAndColumns else dendriticCorrectionZero
-			featureSegments = arrayNumberOfSegments-tokenDistances
+			firstFeature = arrayNumberOfSegmentsColumnType if useSANIfeaturesAndColumns else dendriticCorrectionZero
+			featureSegments = arrayNumberOfSegments-segmentDistances.featureDistance(tokenDistances)
 			if(SANIfeaturesLinkFirstSegmentToAllPriorTrainSeqTokens):
 				featureSegments = featureSegments.clamp(min=firstFeature)
 			result |= (segments == featureSegments) & (segments >= firstFeature)
 		if(useSANIcolumns or useSANIfeaturesAndColumns):
-			columnSegments = arrayIndexSegmentLastColumn-columnDistances
+			columnSegments = arrayIndexSegmentLastColumn-segmentDistances.columnDistance(columnDistances, useSANIcolumns or useSANIfeaturesAndColumnsInternal)
 			validColumns = pt.ones_like(segments, dtype=pt.bool)
 			if(useSANIfeaturesAndColumns and not useSANIfeaturesAndColumnsInternal):
 				columnSegments += dendriticCorrectionOne

@@ -21,6 +21,7 @@ import random
 import torch as pt
 
 from GIAANNcmn_globalDefs import *
+import GIAANNcmn_segmentDistances as segmentDistances
 if(trainUpgradeWithObservableNounAnchors):
 	import GIAANNnlp_observableAnchors
 import GIAANNcmn_databaseNetwork
@@ -658,15 +659,14 @@ def processFeatures(sequenceObservedColumns, sequenceIndex, sequence, tokens, co
 				# then add feature-distance segments based on sequenceConceptWordIndex.
 				segmentMask = pt.zeros(arrayNumberOfSegments, dtype=arrayType)
 				if(useSANIcolumns):
-					positionIndex = sequenceConceptIndex
+					positionIndex = segmentDistances.columnDistance(sequenceConceptIndex, True)
 					numberOfSegments = min(arrayNumberOfSegments, positionIndex+1)
 					segmentMask[:numberOfSegments] = 1
 					activeSequentialSegments = pt.arange(0, numberOfSegments, 1)
 				elif(useSANIfeatures):
 					# sequenceConceptWordIndex is the absolute token index of this concept's word
 					# in the original sequence; this gives "feature-position-based" segments.
-					positionIndex = sequenceConceptWordIndex
-					numberOfSegments = min(arrayNumberOfSegments, positionIndex+1)
+					numberOfSegments = min(arrayNumberOfSegments, segmentDistances.activeFeatureSegments(sequenceConceptWordIndex))
 					segmentMask[:numberOfSegments] = 1
 					activeSequentialSegments = pt.arange(0, numberOfSegments, 1)
 				elif(useSANIfeaturesAndColumns):
@@ -674,14 +674,14 @@ def processFeatures(sequenceObservedColumns, sequenceIndex, sequence, tokens, co
 					# Note: when useSANIfeaturesAndColumnsInternal is enabled, include the internal
 					# column segment (sequenceConceptIndex==0) in the concept segment budget.
 					if(useSANIfeaturesAndColumnsInternal):
-						columnSegments = min(arrayNumberOfSegmentsColumnDistance, sequenceConceptIndex+1)
+						columnSegments = min(arrayNumberOfSegmentsColumnType, segmentDistances.columnDistance(sequenceConceptIndex, True)+1)
 					else:
 						# External columns only: exclude the internal column from column-distance segments.
-						columnSegments = min(arrayNumberOfSegmentsColumnDistance, max(sequenceConceptIndex, 0))
-					featureSegments = min(arrayNumberOfSegmentsFeatureDistance, sequenceConceptWordIndex+1)
+						columnSegments = min(arrayNumberOfSegmentsColumnType, segmentDistances.columnDistance(sequenceConceptIndex, False))
+					featureSegments = min(arrayNumberOfFeatureSegmentsForNeuronActivation, segmentDistances.activeFeatureSegments(sequenceConceptWordIndex))
 					if(columnSegments > 0):
 						segmentMask[:columnSegments] = 1
-					featureSegmentStart = arrayNumberOfSegmentsColumnDistance
+					featureSegmentStart = arrayNumberOfSegmentsColumnType
 					featureSegmentEnd = min(arrayNumberOfSegments, featureSegmentStart + featureSegments)
 					if(featureSegmentEnd > featureSegmentStart):
 						segmentMask[featureSegmentStart:featureSegmentEnd] = 1

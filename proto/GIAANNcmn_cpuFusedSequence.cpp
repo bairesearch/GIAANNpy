@@ -18,6 +18,7 @@ GIA ANN common cpu Fused Sequence
 */
 
 #include <ATen/ATen.h>
+#include "GIAANNcmn_segmentDistances.hpp"
 #include <ATen/Parallel.h>
 #include <torch/csrc/utils/pybind.h>
 #include <pybind11/stl.h>
@@ -28,7 +29,7 @@ GIA ANN common cpu Fused Sequence
 #include <cmath>
 
 template<bool useHybridGPUCPUcustomSparseTensorDriver>
-std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> preparePackets(bool enabled, const at::Tensor& concepts, const at::Tensor& starts, const at::Tensor& ends, const at::Tensor& conceptMap, const at::Tensor& featureMap, const at::Tensor& steps, const at::Tensor& proximity, const std::vector<int64_t>& shape, int64_t columnSegments, int64_t activationFeatureSegments, int64_t connectionFeatureSegments, bool allowSelf, bool nextWordOnly, bool nextColumnOnly, int64_t zero, int64_t one, int64_t sourceRank, int64_t connectionRank, int64_t propertyDimension, int64_t branchDimension, int64_t segmentDimension, int64_t bucketDimension, int64_t targetConceptDimension, int64_t targetFeatureDimension, const std::string& invalid)
+std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> preparePackets(bool enabled, const at::Tensor& concepts, const at::Tensor& starts, const at::Tensor& ends, const at::Tensor& conceptMap, const at::Tensor& featureMap, const at::Tensor& steps, const at::Tensor& proximity, const std::vector<int64_t>& shape, int64_t columnSegments, int64_t activationFeatureSegments, int64_t connectionFeatureSegments, int64_t columnsPerSegment, int64_t featuresPerSegment, bool allowSelf, bool nextWordOnly, bool nextColumnOnly, int64_t zero, int64_t one, int64_t sourceRank, int64_t connectionRank, int64_t propertyDimension, int64_t branchDimension, int64_t segmentDimension, int64_t bucketDimension, int64_t targetConceptDimension, int64_t targetFeatureDimension, const std::string& invalid)
 {
 	std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> result;
 	TORCH_CHECK(enabled, invalid);
@@ -39,6 +40,10 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> preparePackets(bool e
 		TORCH_CHECK(connectionFeatureSegments >= zero && columnSegments <= std::numeric_limits<int64_t>::max() - connectionFeatureSegments, invalid);
 		TORCH_CHECK(shape.size() == sourceRank && shape[propertyDimension] == one && shape[branchDimension] == one && columnSegments > zero && activationFeatureSegments > zero && connectionFeatureSegments >= activationFeatureSegments && columnSegments + connectionFeatureSegments == shape[segmentDimension], invalid);
 		TORCH_CHECK(shape[bucketDimension] > zero && shape[targetConceptDimension] > zero && shape[bucketDimension] <= std::numeric_limits<int64_t>::max() / shape[targetConceptDimension], invalid);
+		TORCH_CHECK(columnsPerSegment > zero && featuresPerSegment > zero && connectionFeatureSegments - activationFeatureSegments <= one, invalid);
+		TORCH_CHECK(connectionFeatureSegments <= std::numeric_limits<int64_t>::max() / featuresPerSegment && columnSegments <= std::numeric_limits<int64_t>::max() / columnsPerSegment, invalid);
+		const int64_t featureReach = connectionFeatureSegments * featuresPerSegment;
+		const int64_t columnReach = columnSegments * columnsPerSegment;
 		const int64_t cs = concepts.numel();
 		const int64_t fs = featureMap.numel();
 		TORCH_CHECK(cs > zero && fs > zero, invalid);
@@ -76,8 +81,8 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> preparePackets(bool e
 		{
 			const int64_t sourceColumn = owner[source];
 			finalColumn = std::max(finalColumn, sourceColumn);
-			while(finalColumn + one < cs && step[finalColumn + one] - step[sourceColumn] < columnSegments) ++finalColumn;
-			const int64_t featureEnd = source > std::numeric_limits<int64_t>::max() - connectionFeatureSegments ? std::numeric_limits<int64_t>::max() : source + connectionFeatureSegments;
+			while(finalColumn + one < cs && step[finalColumn + one] - step[sourceColumn] < columnReach) ++finalColumn;
+			const int64_t featureEnd = source > std::numeric_limits<int64_t>::max() - featureReach ? std::numeric_limits<int64_t>::max() : source + featureReach;
 			const int64_t lastWord = std::max(end[finalColumn]-one, std::min(fs-one, featureEnd));
 			auto target = std::lower_bound(activeWords.begin(), activeWords.end(), source + int64_t(!allowSelf));
 			while(target != activeWords.end() && *target <= lastWord)
@@ -87,9 +92,9 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> preparePackets(bool e
 				const int64_t columnDistance = step[targetColumn] - step[sourceColumn];
 				if((!nextWordOnly || wordDistance <= one) && (!nextColumnOnly || targetColumn <= sourceColumn + one))
 				{
-					if constexpr(useHybridGPUCPUcustomSparseTensorDriver) hasEdges[source] |= columnDistance < columnSegments || wordDistance <= connectionFeatureSegments;
-					if(columnDistance < columnSegments) pairs[columnSegments - columnDistance - one].push_back({source, *target});
-					if(wordDistance <= connectionFeatureSegments) pairs[columnSegments + connectionFeatureSegments - std::max<int64_t>(one, wordDistance)].push_back({source, *target});
+					if constexpr(useHybridGPUCPUcustomSparseTensorDriver) hasEdges[source] |= columnDistance < columnReach || wordDistance <= featureReach;
+					if(columnDistance < columnReach) pairs[columnSegments - segmentDistances::columnDistance(columnDistance, columnsPerSegment, true) - one].push_back({source, *target});
+					if(wordDistance <= featureReach) pairs[columnSegments + connectionFeatureSegments - segmentDistances::featureDistance(wordDistance, featuresPerSegment)].push_back({source, *target});
 				}
 				++target;
 			}
@@ -154,7 +159,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> preparePackets(bool e
 		int64_t neuronCount = zero;
 		for(int64_t column = zero; column < cs; ++column)
 		{
-			const int64_t activeSegments = std::min(column + one, columnSegments) + std::min(cp[column] + one, activationFeatureSegments);
+			const int64_t activeSegments = std::min(column / columnsPerSegment + one, columnSegments) + std::min(cp[column] / featuresPerSegment + one, activationFeatureSegments);
 			TORCH_CHECK(end[column] - begin[column] <= (std::numeric_limits<int64_t>::max() - neuronCount) / activeSegments, invalid);
 			neuronCount += (end[column] - begin[column]) * activeSegments;
 		}
@@ -166,11 +171,13 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> preparePackets(bool e
 		auto ni = neuronIndices.accessor<int64_t, 2>();
 		auto inverse = neuronInverse.accessor<int64_t, 1>();
 		output = zero;
-		for(int64_t segment = zero; segment < shape[segmentDimension]; ++segment)
+		for(int64_t segment = zero; segment < columnSegments + activationFeatureSegments; ++segment)
 		{
+			const bool columnSegment = segment < columnSegments;
+			const int64_t firstPosition = columnSegment ? segment * columnsPerSegment : (segment - columnSegments) * featuresPerSegment;
 			for(int64_t column = zero; column < cs; ++column)
 			{
-				const bool active = segment < std::min(column + one, columnSegments) || (segment >= columnSegments && segment < columnSegments + std::min(cp[column] + one, activationFeatureSegments));
+				const bool active = columnSegment ? column >= firstPosition : cp[column] >= firstPosition;
 				if(active)
 				{
 					for(int64_t word = begin[column]; word < end[column]; ++word)

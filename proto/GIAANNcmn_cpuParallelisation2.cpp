@@ -1,5 +1,6 @@
 // Independent CPU training kernels; Python supplies feature switches and tuning constants.
 #include <ATen/ATen.h>
+#include "GIAANNcmn_segmentDistances.hpp"
 #include <ATen/Parallel.h>
 #include <torch/csrc/utils/pybind.h>
 #include <pybind11/stl.h>
@@ -16,7 +17,7 @@
 #error "CPU training kernels require the PyTorch intra-op parallel backend"
 #endif
 
-at::Tensor createTemporalConnections(bool optimiseParallelisation2a, const at::Tensor& active, const at::Tensor& columns, const at::Tensor& words, int64_t cs, int64_t fs, bool includeSameTime, bool allowSelf, bool nextWordOnly, bool nextColumnOnly, bool useSANI, int64_t lastInputSegment, int64_t mode, int64_t columnsMode, int64_t featuresMode, int64_t combinedMode, int64_t columnSegments, int64_t featureSegments, bool internalColumns, bool linkFirstColumn, bool linkFirstFeature, int64_t lastColumnSegment, int64_t maximumSegments, int64_t grainSize, bool patchTrainColumnStepsRepeatedColumns, const std::optional<at::Tensor>& columnSteps, const std::string& patchTrainColumnStepsInvalid)
+at::Tensor createTemporalConnections(bool optimiseParallelisation2a, const at::Tensor& active, const at::Tensor& columns, const at::Tensor& words, int64_t cs, int64_t fs, bool includeSameTime, bool allowSelf, bool nextWordOnly, bool nextColumnOnly, bool useSANI, int64_t lastInputSegment, int64_t mode, int64_t columnsMode, int64_t featuresMode, int64_t combinedMode, int64_t columnSegments, int64_t featureSegments, bool internalColumns, bool linkFirstColumn, bool linkFirstFeature, int64_t lastColumnSegment, int64_t columnsPerSegment, int64_t featuresPerSegment, bool hasSoma, int64_t maximumSegments, int64_t grainSize, bool patchTrainColumnStepsRepeatedColumns, const std::optional<at::Tensor>& columnSteps, const std::string& patchTrainColumnStepsInvalid)
 {
 	at::Tensor result;
 	TORCH_CHECK(optimiseParallelisation2a, "Temporal construction requires optimiseParallelisation2a");
@@ -30,7 +31,7 @@ at::Tensor createTemporalConnections(bool optimiseParallelisation2a, const at::T
 		TORCH_CHECK(branches > 0 && segments > 0 && segments <= maximumSegments && maximumSegments < std::numeric_limits<uint64_t>::digits && grainSize > 0, "Invalid activation-mask dimensions or grain size");
 		TORCH_CHECK(lastInputSegment >= 0 && lastInputSegment < segments && lastColumnSegment >= 0 && lastColumnSegment < segments, "Invalid input or column segment");
 		TORCH_CHECK(!useSANI || mode == columnsMode || mode == featuresMode || mode == combinedMode, "Unknown temporal segment mode");
-		TORCH_CHECK(columnSegments >= 0 && columnSegments <= segments && featureSegments > 0 && featureSegments <= segments, "Invalid temporal segment allocation");
+		TORCH_CHECK(columnsPerSegment > 0 && featuresPerSegment > 0 && columnSegments >= 0 && columnSegments <= segments && featureSegments > 0 && featureSegments <= segments, "Invalid temporal segment allocation");
 		TORCH_CHECK(mode != combinedMode || columnSegments + featureSegments == segments, "Combined temporal segments do not cover the output");
 		TORCH_CHECK(cs <= std::numeric_limits<int64_t>::max() / fs, "Temporal neuron count overflows int64");
 		const int64_t neurons = cs * fs;
@@ -117,12 +118,13 @@ at::Tensor createTemporalConnections(bool optimiseParallelisation2a, const at::T
 			bool selected = false;
 			if(permitted)
 			{
-				const int64_t distance = std::max<int64_t>(1, targetWord - sourceWord);
+				const int64_t distance = segmentDistances::featureDistance(targetWord - sourceWord, featuresPerSegment);
 				int64_t conceptDistance = std::abs(targetConcept - sourceConcept);
 				if(patchTrainColumnStepsRepeatedColumns)
 				{
 					conceptDistance = std::abs(columnStepData[targetConcept] - columnStepData[sourceConcept]);
 				}
+				conceptDistance = segmentDistances::columnDistance(conceptDistance, columnsPerSegment, mode != combinedMode || internalColumns);
 				if(!useSANI)
 				{
 					selected = segment == 0;
@@ -537,7 +539,7 @@ void parallelMergeTasks(bool optimiseParallelisation2c, int64_t taskCount, int64
 
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, module)
 {
-	module.def("createTemporalConnections", &createTemporalConnections, pybind11::arg("optimiseParallelisation2a"), pybind11::arg("active"), pybind11::arg("columns"), pybind11::arg("words"), pybind11::arg("cs"), pybind11::arg("fs"), pybind11::arg("includeSameTime"), pybind11::arg("allowSelf"), pybind11::arg("nextWordOnly"), pybind11::arg("nextColumnOnly"), pybind11::arg("useSANI"), pybind11::arg("lastInputSegment"), pybind11::arg("mode"), pybind11::arg("columnsMode"), pybind11::arg("featuresMode"), pybind11::arg("combinedMode"), pybind11::arg("columnSegments"), pybind11::arg("featureSegments"), pybind11::arg("internalColumns"), pybind11::arg("linkFirstColumn"), pybind11::arg("linkFirstFeature"), pybind11::arg("lastColumnSegment"), pybind11::arg("maximumSegments"), pybind11::arg("grainSize"), pybind11::arg("patchTrainColumnStepsRepeatedColumns") = false, pybind11::arg("columnSteps") = pybind11::none(), pybind11::arg("patchTrainColumnStepsInvalid") = std::string(), pybind11::call_guard<pybind11::gil_scoped_release>());
+	module.def("createTemporalConnections", &createTemporalConnections, pybind11::arg("optimiseParallelisation2a"), pybind11::arg("active"), pybind11::arg("columns"), pybind11::arg("words"), pybind11::arg("cs"), pybind11::arg("fs"), pybind11::arg("includeSameTime"), pybind11::arg("allowSelf"), pybind11::arg("nextWordOnly"), pybind11::arg("nextColumnOnly"), pybind11::arg("useSANI"), pybind11::arg("lastInputSegment"), pybind11::arg("mode"), pybind11::arg("columnsMode"), pybind11::arg("featuresMode"), pybind11::arg("combinedMode"), pybind11::arg("columnSegments"), pybind11::arg("featureSegments"), pybind11::arg("internalColumns"), pybind11::arg("linkFirstColumn"), pybind11::arg("linkFirstFeature"), pybind11::arg("lastColumnSegment"), pybind11::arg("columnsPerSegment"), pybind11::arg("featuresPerSegment"), pybind11::arg("hasSoma"), pybind11::arg("maximumSegments"), pybind11::arg("grainSize"), pybind11::arg("patchTrainColumnStepsRepeatedColumns") = false, pybind11::arg("columnSteps") = pybind11::none(), pybind11::arg("patchTrainColumnStepsInvalid") = std::string(), pybind11::call_guard<pybind11::gil_scoped_release>());
 	module.def("prepareConnectionUpdates", &prepareConnectionUpdates, pybind11::call_guard<pybind11::gil_scoped_release>());
 	module.def("mergeSparseSources", &mergeSparseSources, pybind11::call_guard<pybind11::gil_scoped_release>());
 }

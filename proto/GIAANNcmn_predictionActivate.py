@@ -20,6 +20,7 @@ GIA ANN common Prediction Activate
 import torch as pt
 
 from GIAANNcmn_globalDefs import *
+import GIAANNcmn_segmentDistances as segmentDistances
 if(useGPUcustomSparseTensorDriver):
 	import GIAANNcmn_gpuCustomSparseTensorDriver as sparseDriver
 elif(useGPUCPUhybridCustomSparseTensorDriver):
@@ -89,14 +90,14 @@ def propagateLeakyIntegrateAndFireActivationsEnforceLastSegment(globalFeatureNeu
 		activationValues = activationSparse.values()
 		maxConcepts = activationSparse.shape[inferenceLeakyIntegrateAndFireConceptDimension]
 		maxFeatures = activationSparse.shape[inferenceLeakyIntegrateAndFireFeatureDimension]
-		if(useSANIcolumns):
-			somaActivationFromLastSegmentKeys = pt.empty((arrayIndexSegmentFirst,), dtype=pt.long, device=activationSparse.device)
-			if(inferenceReviewPatch4ColumnTerminalEligibility):
-				lastSegmentMask = (activationIndices[inferenceLeakyIntegrateAndFireSegmentDimension] == arrayIndexSegmentLastColumn) & (activationValues > arrayIndexSegmentFirst)
-				somaActivationFromLastSegmentKeys = calculateLeakyIntegrateAndFireBranchColumnFeatureKeys(activationIndices[inferenceLeakyIntegrateAndFireBranchDimension, lastSegmentMask].long(), activationIndices[inferenceLeakyIntegrateAndFireConceptDimension, lastSegmentMask].long(), activationIndices[inferenceLeakyIntegrateAndFireFeatureDimension, lastSegmentMask].long(), int(maxConcepts), int(maxFeatures))
-		else:
+		if(inferenceLeakyIntegrateAndFireHasFeatureDendrites):
 			lastSegmentMask = (activationIndices[inferenceLeakyIntegrateAndFireSegmentDimension] == arrayIndexSegmentLast) & (activationValues > 0)
 			somaActivationFromLastSegmentKeys = calculateLeakyIntegrateAndFireBranchColumnFeatureKeys(activationIndices[inferenceLeakyIntegrateAndFireBranchDimension, lastSegmentMask].long(), activationIndices[inferenceLeakyIntegrateAndFireConceptDimension, lastSegmentMask].long(), activationIndices[inferenceLeakyIntegrateAndFireFeatureDimension, lastSegmentMask].long(), int(maxConcepts), int(maxFeatures))
+		else:
+			somaActivationFromLastSegmentKeys = pt.empty((arrayIndexSegmentFirst,), dtype=pt.long, device=activationSparse.device)
+			if(useSANIcolumns and inferenceReviewPatch4ColumnTerminalEligibility):
+				lastSegmentMask = (activationIndices[inferenceLeakyIntegrateAndFireSegmentDimension] == arrayIndexSegmentLastColumn) & (activationValues > arrayIndexSegmentFirst)
+				somaActivationFromLastSegmentKeys = calculateLeakyIntegrateAndFireBranchColumnFeatureKeys(activationIndices[inferenceLeakyIntegrateAndFireBranchDimension, lastSegmentMask].long(), activationIndices[inferenceLeakyIntegrateAndFireConceptDimension, lastSegmentMask].long(), activationIndices[inferenceLeakyIntegrateAndFireFeatureDimension, lastSegmentMask].long(), int(maxConcepts), int(maxFeatures))
 		if(somaActivationFromLastSegmentKeys.numel() > 0):
 			somaActivationFromLastSegmentKeys = pt.unique(somaActivationFromLastSegmentKeys, sorted=True)
 		globalFeatureNeuronsActivationResult = propagateLeakyIntegrateAndFireActivations(globalFeatureNeuronsActivation)
@@ -440,7 +441,7 @@ def projectReviewTreeColumnSignals(somaIndices, somaValues, signalSegments, soma
 
 if(inferenceSegmentActivationsBoolean):
 	def applySegmentActivationsBooleanFeatureSegmentsOnly(globalFeatureNeuronsActivation):
-		featureSegmentStart = arrayNumberOfSegmentsColumnDistance
+		featureSegmentStart = arrayNumberOfSegmentsColumnType
 		if featureSegmentStart <= 0:
 			printe("useSANIfeaturesAndColumns and no feature segments")
 		if globalFeatureNeuronsActivation.is_sparse:
@@ -488,7 +489,7 @@ def applySequentialActivationDense(globalFeatureNeuronsActivation, featureNeuron
 			branchTargetActivation = featureNeuronsTargetActivationDense[branchIndex]
 			branchTargetActivationApplied = featureNeuronsTargetActivationAppliedDense[branchIndex]
 			if(useSANIfeaturesAndColumns):
-				featureSegmentsOffset = arrayNumberOfSegmentsColumnDistance
+				featureSegmentsOffset = arrayNumberOfSegmentsColumnType
 				assert featureSegmentsOffset >= 0 and featureSegmentsOffset < arrayNumberOfSegments
 				previousFeatureChannelActivation = branchActivation[featureSegmentsOffset:arrayNumberOfSegments-1] > 0 if featureSegmentsOffset+1 < arrayNumberOfSegments else None
 				if(enforceSequentialActivationFeatureSegmentsOnly):
@@ -549,7 +550,7 @@ def applySequentialActivationSparse(globalFeatureNeuronsActivation, featureNeuro
 			segmentIndices = indices[1]
 			allowedMask = pt.ones((segmentIndices.shape[0],), dtype=pt.bool, device=segmentIndices.device)
 			if(useSANIfeaturesAndColumns):
-				featureSegmentStart = arrayNumberOfSegmentsColumnDistance
+				featureSegmentStart = arrayNumberOfSegmentsColumnType
 				if(featureSegmentStart < 0 or featureSegmentStart >= arrayNumberOfSegments):
 					raise RuntimeError("applySequentialActivationSparse: featureSegmentStart out of range")
 				if(enforceSequentialActivationFeatureSegmentsOnly):
@@ -608,7 +609,7 @@ def applySequentialActivationDenseBinaryTree(globalFeatureNeuronsActivation, fea
 			validBranchCounts = multipleDendriticBranchesNumber//pt.pow(pt.full_like(segmentIndices, multipleDendriticBranchesBinaryTreeBranchingFactor), segmentIndices)
 			validBranchMask = branchIndices < validBranchCounts
 			if(useSANIfeaturesAndColumns and enforceSequentialActivationFeatureSegmentsOnly):
-				featureSegmentStart = arrayNumberOfSegmentsColumnDistance
+				featureSegmentStart = arrayNumberOfSegmentsColumnType
 				if(featureSegmentStart <= arrayIndexSegmentFirst or featureSegmentStart >= arrayNumberOfSegments):
 					raise RuntimeError("applySequentialActivationDenseBinaryTree error: featureSegmentStart out of range")
 				if(featureSegmentStart > arrayIndexSegmentFirst+1):
@@ -619,7 +620,7 @@ def applySequentialActivationDenseBinaryTree(globalFeatureNeuronsActivation, fea
 			else:
 				featureNeuronsTargetActivationAppliedDense[:, 1:] = featureNeuronsTargetActivationDense[:, 1:]*previousSegmentActivation*validBranchMask.view(multipleDendriticBranchesNumber, arrayNumberOfSegments-1, *([1]*(featureNeuronsTargetActivationDense.dim()-2)))
 				if(useSANIfeaturesAndColumns):
-					featureSegmentStart = arrayNumberOfSegmentsColumnDistance
+					featureSegmentStart = arrayNumberOfSegmentsColumnType
 					if(featureSegmentStart <= arrayIndexSegmentFirst or featureSegmentStart >= arrayNumberOfSegments):
 						raise RuntimeError("applySequentialActivationDenseBinaryTree error: featureSegmentStart out of range")
 					if(arrayIndexSegmentInternalColumn < arrayIndexSegmentFirst or arrayIndexSegmentInternalColumn >= featureSegmentStart):
@@ -703,7 +704,7 @@ def calculateBinaryTreeSequentialActivationRequiredMask(segmentIndices):
 			raise RuntimeError("calculateBinaryTreeSequentialActivationRequiredMask error: segment index out of range")
 		result = segmentIndices > arrayIndexSegmentFirst
 		if(useSANIfeaturesAndColumns):
-			featureSegmentStart = arrayNumberOfSegmentsColumnDistance
+			featureSegmentStart = arrayNumberOfSegmentsColumnType
 			if(featureSegmentStart <= arrayIndexSegmentFirst or featureSegmentStart >= arrayNumberOfSegments):
 				raise RuntimeError("calculateBinaryTreeSequentialActivationRequiredMask error: featureSegmentStart out of range")
 			if(enforceSequentialActivationFeatureSegmentsOnly):
@@ -844,7 +845,7 @@ def buildSegmentTimeValues(segmentIndices, sequenceWordIndex, sequenceColumnInde
 		if(sequenceColumnIndex < 0):
 			raise RuntimeError("buildSegmentTimeValues: sequenceColumnIndex must be >= 0 for source time")
 		result = pt.zeros_like(segmentIndices, dtype=dtype, device=device)
-		featureMask = segmentIndices >= arrayNumberOfSegmentsColumnDistance
+		featureMask = segmentIndices >= arrayNumberOfSegmentsColumnType
 		if(featureMask.any()):
 			result[featureMask] = float(sequenceWordIndex)
 		if((~featureMask).any()):
@@ -863,11 +864,19 @@ def buildSegmentTimeValues(segmentIndices, sequenceWordIndex, sequenceColumnInde
 		raise RuntimeError("buildSegmentTimeValues: useSANI feature mode not configured")
 	return result
 
-def computeTimePenaltyForSegmentGroup(segmentIndices, storedTimes, currentTimeValue, numberSegments, segmentIndexOffset):
+def computeTimePenaltyForSegmentGroup(segmentIndices, storedTimes, currentTimeValue, numberSegments, segmentIndexOffset, positionsPerSegment=1, includeInternal=False):
+	if(type(positionsPerSegment) is not int or positionsPerSegment <= 0):
+		raise ValueError(f"{positionsPerSegment=}")
 	localSegmentIndex = (segmentIndices - segmentIndexOffset).to(storedTimes.dtype)
 	offsetValues = (float(numberSegments) - localSegmentIndex)
 	currentTimeValues = pt.full_like(storedTimes, float(currentTimeValue))
-	penaltyValues = pt.abs(currentTimeValues - storedTimes - offsetValues)
+	if(positionsPerSegment > 1):
+		age = currentTimeValues - storedTimes
+		firstOffset = (offsetValues - 1) * positionsPerSegment + int(not includeInternal)
+		lastOffset = firstOffset + positionsPerSegment - 1
+		penaltyValues = (firstOffset - age).clamp(min=0) + (age - lastOffset).clamp(min=0)
+	else:
+		penaltyValues = pt.abs(currentTimeValues - storedTimes - offsetValues)
 	return penaltyValues
 
 def computeTimePenaltyForSegments(segmentIndices, storedTimes, sequenceWordIndex, sequenceColumnIndex):
@@ -875,18 +884,18 @@ def computeTimePenaltyForSegments(segmentIndices, storedTimes, sequenceWordIndex
 	if(useSANIfeaturesAndColumns):
 		if(sequenceColumnIndex is None):
 			raise RuntimeError("computeTimePenaltyForSegments: sequenceColumnIndex is required for column segments")
-		featureMask = segmentIndices >= arrayNumberOfSegmentsColumnDistance
+		featureMask = segmentIndices >= arrayNumberOfSegmentsColumnType
 		columnMask = ~featureMask
 		if(featureMask.any()):
-			result[featureMask] = computeTimePenaltyForSegmentGroup(segmentIndices[featureMask], storedTimes[featureMask], sequenceWordIndex, arrayNumberOfSegmentsFeatureDistance, arrayNumberOfSegmentsColumnDistance)
+			result[featureMask] = computeTimePenaltyForSegmentGroup(segmentIndices[featureMask], storedTimes[featureMask], sequenceWordIndex, arrayNumberOfSegmentsFeatureType, arrayNumberOfSegmentsColumnType, segmentDistances.featuresPerSegment)
 		if(columnMask.any()):
-			result[columnMask] = computeTimePenaltyForSegmentGroup(segmentIndices[columnMask], storedTimes[columnMask], sequenceColumnIndex, arrayNumberOfSegmentsColumnDistance, 0)
+			result[columnMask] = computeTimePenaltyForSegmentGroup(segmentIndices[columnMask], storedTimes[columnMask], sequenceColumnIndex, arrayNumberOfSegmentsColumnType, 0, segmentDistances.columnsPerSegment, useSANIfeaturesAndColumnsInternal)
 	elif(useSANIfeatures):
-		result = computeTimePenaltyForSegmentGroup(segmentIndices, storedTimes, sequenceWordIndex, arrayNumberOfSegments, 0)
+		result = computeTimePenaltyForSegmentGroup(segmentIndices, storedTimes, sequenceWordIndex, arrayNumberOfSegments, 0, segmentDistances.featuresPerSegment)
 	elif(useSANIcolumns):
 		if(sequenceColumnIndex is None):
 			raise RuntimeError("computeTimePenaltyForSegments: sequenceColumnIndex is required for column segments")
-		result = computeTimePenaltyForSegmentGroup(segmentIndices, storedTimes, sequenceColumnIndex, arrayNumberOfSegments, 0)
+		result = computeTimePenaltyForSegmentGroup(segmentIndices, storedTimes, sequenceColumnIndex, arrayNumberOfSegments, 0, segmentDistances.columnsPerSegment, True)
 	else:
 		raise RuntimeError("computeTimePenaltyForSegments: useSANI feature mode not configured")
 	return result
@@ -917,18 +926,18 @@ def applyExactTimeActivationConstraint(featureNeuronsTargetActivation, globalFea
 			else:
 				requiresCheck = pt.zeros((segmentIndices.shape[0],), dtype=pt.bool, device=segmentIndices.device)
 				if(useSANIfeaturesAndColumns):
-					featureMask = segmentIndices >= arrayNumberOfSegmentsColumnDistance
+					featureMask = segmentIndices >= arrayNumberOfSegmentsColumnType
 					columnMask = ~featureMask
 					if(enforceSequentialActivationFeatureSegmentsOnly):
 						if(featureMask.any()):
-							requiresCheck = requiresCheck | (featureMask & (segmentIndices > arrayNumberOfSegmentsColumnDistance))
+							requiresCheck = requiresCheck | (featureMask & (segmentIndices > arrayNumberOfSegmentsColumnType))
 					else:
 						if(columnMask.any()):
-							if(arrayIndexSegmentInternalColumn < arrayIndexSegmentFirst or arrayIndexSegmentInternalColumn >= arrayNumberOfSegmentsColumnDistance):
+							if(arrayIndexSegmentInternalColumn < arrayIndexSegmentFirst or arrayIndexSegmentInternalColumn >= arrayNumberOfSegmentsColumnType):
 								raise RuntimeError("applyExactTimeActivationConstraint: arrayIndexSegmentInternalColumn out of range")
 							requiresCheck = requiresCheck | (columnMask & (segmentIndices > arrayIndexSegmentFirst) & (segmentIndices != arrayIndexSegmentInternalColumn))
 						if(featureMask.any()):
-							requiresCheck = requiresCheck | (featureMask & (segmentIndices > arrayNumberOfSegmentsColumnDistance))
+							requiresCheck = requiresCheck | (featureMask & (segmentIndices > arrayNumberOfSegmentsColumnType))
 				else:
 					requiresCheck = segmentIndices > 0
 			allowedMask = pt.ones((segmentIndices.shape[0],), dtype=pt.bool, device=segmentIndices.device)
@@ -941,7 +950,7 @@ def applyExactTimeActivationConstraint(featureNeuronsTargetActivation, globalFea
 					previousStoredTimesExist = gatherSparseTensorPresenceAtIndices(globalFeatureNeuronsTime, previousIndices).view(checkIndices.shape[0], multipleDendriticBranchesBinaryTreeBranchingFactor)
 					currentTimeValues = pt.zeros((checkIndices.shape[0],), dtype=values.dtype, device=values.device)
 					if(useSANIfeaturesAndColumns):
-						featureMaskCheck = localSegmentIndices >= arrayNumberOfSegmentsColumnDistance
+						featureMaskCheck = localSegmentIndices >= arrayNumberOfSegmentsColumnType
 						if(featureMaskCheck.any()):
 							currentTimeValues[featureMaskCheck] = float(sequenceWordIndex)
 						if((~featureMaskCheck).any()):
@@ -965,7 +974,7 @@ def applyExactTimeActivationConstraint(featureNeuronsTargetActivation, globalFea
 					prevStoredTimesExist = gatherSparseTensorPresenceAtIndices(globalFeatureNeuronsTime, prevIndices)
 					currentTimeValues = pt.zeros_like(prevStoredTimes)
 					if(useSANIfeaturesAndColumns):
-						featureMaskCheck = localSegmentIndices >= arrayNumberOfSegmentsColumnDistance
+						featureMaskCheck = localSegmentIndices >= arrayNumberOfSegmentsColumnType
 						if(featureMaskCheck.any()):
 							currentTimeValues[featureMaskCheck] = float(sequenceWordIndex)
 						if((~featureMaskCheck).any()):
@@ -1158,7 +1167,7 @@ def calculateFeatureNeuronSourceActivationPredictBinaryTree(globalFeatureNeurons
 			if(useSANI):
 				if(algorithmMatrixSANImethod=="enforceActivationAcrossSegments"):
 					if(enforceActivationAcrossSegmentsIgnoreInternalColumn):
-						lastSegmentConstraint = arrayIndexSegmentAdjacentColumn
+						lastSegmentConstraint = segmentDistances.adjacentColumnSegment
 					else:
 						lastSegmentConstraint = arrayIndexSegmentLast
 					if(lastSegmentConstraint < arrayIndexSegmentFirst or lastSegmentConstraint >= arrayNumberOfSegments):
@@ -1254,7 +1263,7 @@ def weightInferenceFeatureSegmentInputs(activation):
 		if(not pt.isfinite(values).all() or (values < inferenceFeatureSegmentWeightZero).any()):
 			raise RuntimeError(inferenceFeatureSegmentWeightInvalidActivation)
 		# Immediate feature evidence targets the artificial soma; weight it with the other feature-distance inputs.
-		featureMask = indices[inferenceLeakyIntegrateAndFireSegmentDimension] >= arrayNumberOfSegmentsColumnDistance
+		featureMask = indices[inferenceLeakyIntegrateAndFireSegmentDimension] >= arrayNumberOfSegmentsColumnType
 		values[featureMask] *= inferenceFeatureSegmentWeight
 		if(not pt.isfinite(values).all()):
 			raise RuntimeError(inferenceFeatureSegmentWeightInvalidActivation)
@@ -1407,7 +1416,7 @@ def mergeLeakyIntegrateAndFireCurrentSomaActivationKeys(somaActivationFromLastSe
 		activationSparse = featureNeuronsTargetActivation.coalesce()
 		activationIndices = activationSparse.indices()
 		activationValues = activationSparse.values()
-		# Training maps a connection from the terminal dendritic segment directly onto the soma coordinate.
+		# Incoming feature connections in the nearest distance group activate the soma directly.
 		somaActivationMask = (activationIndices[inferenceLeakyIntegrateAndFireSegmentDimension] == arrayIndexSegmentSoma) & (activationValues > 0)
 		if(useSANIcolumns):
 			# Column-only LIF keeps the terminal column signal transient in the last column segment rather than storing it in the soma.

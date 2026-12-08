@@ -21,6 +21,7 @@ Independently selectable CPU training optimisations layered on optimiseTrainPara
 
 
 from GIAANNcmn_globalDefs import *
+import GIAANNcmn_segmentDistances as segmentDistances
 if(optimiseTrainSequenceBatch):
 	import GIAANNcmn_trainSequenceBatch
 if(patchTrainColumnStepsRepeatedColumns):
@@ -59,10 +60,8 @@ def createTemporalConnections(featureNeuronsActive, cs, fs, columnsWordOrder, fe
 				mode = parallelisation2TemporalModeFeatures
 			elif(useSANIfeaturesAndColumns):
 				mode = parallelisation2TemporalModeCombined
-				columnSegments = arrayNumberOfSegmentsColumnDistance
-				featureSegments = arrayNumberOfSegmentsFeatureDistance
-				if(inferenceLeakyIntegrateAndFire):
-					featureSegments += inferenceLeakyIntegrateAndFireSomaSegmentCount
+				columnSegments = arrayNumberOfSegmentsColumnType
+				featureSegments = arrayNumberOfSegmentsFeatureType
 				internalColumns = useSANIfeaturesAndColumnsInternal
 		if(optimiseTrainSequenceBatch):
 			result = GIAANNcmn_trainSequenceBatch.createTemporalConnections(featureNeuronsActive, columnsWordOrder, featureNeuronsWordOrder, cs, fs, includeSameTime, mode, columnSegments, featureSegments, internalColumns, linkFirstColumn, linkFirstFeature, lastColumnSegment, sequenceObservedColumns)
@@ -70,9 +69,9 @@ def createTemporalConnections(featureNeuronsActive, cs, fs, columnsWordOrder, fe
 			extension = getParallelisation2Extension()
 			if(patchTrainColumnStepsRepeatedColumns):
 				columnSteps = GIAANNcmn_trainColumnSteps.calculateColumnSteps(sequenceObservedColumns, columnsWordOrder.device)
-				result = extension.createTemporalConnections(optimiseTrainParallelisation2a, featureNeuronsActive, columnsWordOrder, featureNeuronsWordOrder, cs, fs, includeSameTime, trainConnectionsAllowSelfTransitions, debugConnectNodesToNextNodesInSequenceOnly, debugConnectColumnsToNextColumnsInSequenceOnly, useSANI, arrayIndexSegmentLast, mode, parallelisation2TemporalModeColumns, parallelisation2TemporalModeFeatures, parallelisation2TemporalModeCombined, columnSegments, featureSegments, internalColumns, linkFirstColumn, linkFirstFeature, lastColumnSegment, parallelisation2MaximumSegments, parallelisation2KernelGrainSize, patchTrainColumnStepsRepeatedColumns, columnSteps, patchTrainColumnStepsInvalid)
+				result = extension.createTemporalConnections(optimiseTrainParallelisation2a, featureNeuronsActive, columnsWordOrder, featureNeuronsWordOrder, cs, fs, includeSameTime, trainConnectionsAllowSelfTransitions, debugConnectNodesToNextNodesInSequenceOnly, debugConnectColumnsToNextColumnsInSequenceOnly, useSANI, arrayIndexSegmentLast, mode, parallelisation2TemporalModeColumns, parallelisation2TemporalModeFeatures, parallelisation2TemporalModeCombined, columnSegments, featureSegments, internalColumns, linkFirstColumn, linkFirstFeature, lastColumnSegment, segmentDistances.columnsPerSegment, segmentDistances.featuresPerSegment, inferenceLeakyIntegrateAndFire, parallelisation2MaximumSegments, parallelisation2KernelGrainSize, patchTrainColumnStepsRepeatedColumns, columnSteps, patchTrainColumnStepsInvalid)
 			else:
-				result = extension.createTemporalConnections(optimiseTrainParallelisation2a, featureNeuronsActive, columnsWordOrder, featureNeuronsWordOrder, cs, fs, includeSameTime, trainConnectionsAllowSelfTransitions, debugConnectNodesToNextNodesInSequenceOnly, debugConnectColumnsToNextColumnsInSequenceOnly, useSANI, arrayIndexSegmentLast, mode, parallelisation2TemporalModeColumns, parallelisation2TemporalModeFeatures, parallelisation2TemporalModeCombined, columnSegments, featureSegments, internalColumns, linkFirstColumn, linkFirstFeature, lastColumnSegment, parallelisation2MaximumSegments, parallelisation2KernelGrainSize)
+				result = extension.createTemporalConnections(optimiseTrainParallelisation2a, featureNeuronsActive, columnsWordOrder, featureNeuronsWordOrder, cs, fs, includeSameTime, trainConnectionsAllowSelfTransitions, debugConnectNodesToNextNodesInSequenceOnly, debugConnectColumnsToNextColumnsInSequenceOnly, useSANI, arrayIndexSegmentLast, mode, parallelisation2TemporalModeColumns, parallelisation2TemporalModeFeatures, parallelisation2TemporalModeCombined, columnSegments, featureSegments, internalColumns, linkFirstColumn, linkFirstFeature, lastColumnSegment, segmentDistances.columnsPerSegment, segmentDistances.featuresPerSegment, inferenceLeakyIntegrateAndFire, parallelisation2MaximumSegments, parallelisation2KernelGrainSize)
 	return result
 
 
@@ -135,13 +134,13 @@ def prepareTrainingFeatureNeurons(sequenceObservedColumns, tokens, conceptIndice
 		segmentPositions = pt.arange(arrayNumberOfSegments, dtype=pt.long).unsqueeze(1)
 		if(useSANI):
 			if(useSANIcolumns):
-				segmentMask = segmentPositions <= columnsWordOrder.unsqueeze(0)
+				segmentMask = segmentPositions <= segmentDistances.columnDistance(columnsWordOrder, True).unsqueeze(0)
 			elif(useSANIfeatures):
-				segmentMask = segmentPositions <= conceptIndices.unsqueeze(0)
+				segmentMask = segmentPositions < segmentDistances.activeFeatureSegments(conceptIndices).unsqueeze(0)
 			elif(useSANIfeaturesAndColumns):
-				columnCounts = (columnsWordOrder + int(useSANIfeaturesAndColumnsInternal)).clamp(max=arrayNumberOfSegmentsColumnDistance)
-				featureCounts = (conceptIndices + 1).clamp(max=arrayNumberOfSegmentsFeatureDistance)
-				segmentMask = (segmentPositions < columnCounts.unsqueeze(0)) | ((segmentPositions >= arrayNumberOfSegmentsColumnDistance) & (segmentPositions < arrayNumberOfSegmentsColumnDistance + featureCounts.unsqueeze(0)))
+				columnCounts = (segmentDistances.columnDistance(columnsWordOrder, useSANIfeaturesAndColumnsInternal) + int(useSANIfeaturesAndColumnsInternal)).clamp(max=arrayNumberOfSegmentsColumnType)
+				featureCounts = segmentDistances.activeFeatureSegments(conceptIndices).clamp(max=arrayNumberOfFeatureSegmentsForNeuronActivation)
+				segmentMask = (segmentPositions < columnCounts.unsqueeze(0)) | ((segmentPositions >= arrayNumberOfSegmentsColumnType) & (segmentPositions < arrayNumberOfSegmentsColumnType + featureCounts.unsqueeze(0)))
 			else:
 				raise RuntimeError("optimiseTrainParallelisation2f requires a supported SANI segment mode")
 			featureNeuronsActive = (segmentMask.unsqueeze(2) & featureMask.unsqueeze(0)).to(arrayType).unsqueeze(0)

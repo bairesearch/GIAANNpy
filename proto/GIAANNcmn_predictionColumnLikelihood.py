@@ -22,6 +22,7 @@ Causal readout of trained column-segment evidence beyond the feature receptive f
 
 import torch as pt
 from GIAANNcmn_globalDefs import *
+import GIAANNcmn_segmentDistances as segmentDistances
 
 
 def initialiseColumnLikelihoodSequence(databaseNetworkObject):
@@ -44,7 +45,10 @@ def prepareColumnLikelihoodStep(databaseNetworkObject, sequenceWordIndex, column
 			databaseNetworkObject.columnLikelihoodEpoch += inferenceColumnLikelihoodOne
 		databaseNetworkObject.columnLikelihoodColumn = columnIndex
 		databaseNetworkObject.columnLikelihoodPosition = sequenceWordIndex
-		databaseNetworkObject.columnLikelihoodHistory = [frame for frame in databaseNetworkObject.columnLikelihoodHistory if databaseNetworkObject.columnLikelihoodEpoch - frame[inferenceColumnLikelihoodEpochField] < arrayNumberOfSegmentsColumnDistance]
+		columnReach = arrayNumberOfSegmentsColumnType * segmentDistances.columnsPerSegment
+		if(segmentDistances.columnsPerSegment > inferenceColumnLikelihoodOne and not useSANIfeaturesAndColumnsInternal):
+			columnReach += inferenceColumnLikelihoodOne
+		databaseNetworkObject.columnLikelihoodHistory = [frame for frame in databaseNetworkObject.columnLikelihoodHistory if databaseNetworkObject.columnLikelihoodEpoch - frame[inferenceColumnLikelihoodEpochField] < columnReach]
 	return
 
 
@@ -57,7 +61,7 @@ def recordColumnLikelihoodSource(databaseNetworkObject, connections, sequenceWor
 		connections = connections.coalesce()
 		indices = connections.indices()
 		values = connections.values()
-		mask = (indices[inferenceContextLikelihoodSegmentDimension] < arrayNumberOfSegmentsColumnDistance) & (values > inferenceColumnLikelihoodZero)
+		mask = (indices[inferenceContextLikelihoodSegmentDimension] < arrayNumberOfSegmentsColumnType) & (values > inferenceColumnLikelihoodZero)
 		keys = (indices[inferenceContextLikelihoodSegmentDimension, mask] * databaseNetworkObject.c + indices[inferenceContextLikelihoodColumnDimension, mask]) * databaseNetworkObject.f + indices[inferenceContextLikelihoodFeatureDimension, mask]
 		weights = values[mask].to(pt.float64)
 		databaseNetworkObject.columnLikelihoodHistory.append((databaseNetworkObject.columnLikelihoodEpoch, sequenceWordIndex, keys, weights))
@@ -77,7 +81,7 @@ def calculateColumnLikelihoodEvidence(databaseNetworkObject, columnIndices, feat
 			# Feature-distance evidence is already scored by the local readout; use only older sources here.
 			if(databaseNetworkObject.columnLikelihoodPosition - position >= inferenceContextLikelihoodHistoryLength and keys.numel() > inferenceColumnLikelihoodZero):
 				distances = databaseNetworkObject.columnLikelihoodEpoch - epoch + (columnIndices != databaseNetworkObject.columnLikelihoodColumn).long()
-				segments = arrayIndexSegmentLastColumn - distances
+				segments = segmentDistances.columnLikelihoodSegment(distances)
 				query = (segments * databaseNetworkObject.c + columnIndices) * databaseNetworkObject.f + featureIndices
 				locations = pt.searchsorted(keys, query).clamp(max=keys.numel() - inferenceColumnLikelihoodOne)
 				present = (segments >= inferenceColumnLikelihoodZero) & (keys[locations] == query)

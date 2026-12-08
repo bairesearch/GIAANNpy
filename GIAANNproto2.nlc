@@ -783,7 +783,7 @@ AUTORESEARCH; - investigate ways to significantly (ie 2x or higher) improve the 
 	- add option optimiseTrainCommitThreads (enabled) to temporarily borrow allocated NLP worker cores during sparse commits and restore thread counts and affinities afterward.
 	- add option optimiseTrainLightweightWorkers (enabled) to share minimal article preparation code without importing the training network into NLP workers.
 	- add option optimiseTrainWorkerExit (enabled) to exit successfully completed preparation workers after socket cleanup and output flushing, avoiding interpreter teardown overhead.
-- enable patchTrainColumnStepsRepeatedColumns.
+MANUAL; - [reverted] enable patchTrainColumnStepsRepeatedColumns.
 - update paper implementation/algorithm tex.
 - update paper experiments tex.
 - add option spacyIncreaseArticleMaxLength - raise spaCy configurable article character limit for standard and lightweight NLP pipelines when sentencePredictions=False, preventing length-limit failures on large corpus articles.
@@ -793,7 +793,7 @@ AUTORESEARCH; - set inferenceColumnLikelihoodWeight = 0.125 -> 0.5
 AUTORESEARCH; - spend as much time as you require to significantly improve the test-set eval accuracy:
 	- add option inferenceSynapticResponsePower (disabled) - improve prediction accuracy through configurable power scaling of normalized synaptic strengths before LIF integration, preserving the original behavior when disabled.
 MANUAL; - set inferenceUseNextTokenPredictionsOrTargetsToActivateNextColumnFeatures:optimisationInferenceChunks/optimisationInferenceWorkers=False
-- set inferenceUseNextTokenPredictionsOrTargetsToActivateNextColumnFeatures:inferenceConnectionsStrengthBoolean=False
+MANUAL; - [patched] set inferenceUseNextTokenPredictionsOrTargetsToActivateNextColumnFeatures:inferenceConnectionsStrengthBoolean=False
 
 ---
 v2s (Codex App GPT-6.0):
@@ -834,4 +834,11 @@ AUTORESEARCH; - examine the GIAANN project and its paper (including git history)
 - patch set inferenceUseNextTokenPredictionsOrTargetsToActivateNextColumnFeatures:inferenceConnectionsStrengthBoolean=False
 - implement option optimisationInferenceWorkersUseObservedSourceIndexDirectory - build the observed-source index once from the trained database before launching workers, point inferenceBeamSearchObservedSourceIndexDirectory at that shared index, and check each requested connection file directly. Automatically set inferenceBeamSearchObservedSourceIndexDirectory to a subfolder called ObservedSourceIndexDirectory within the database folder.
 - patch useDrawNetworkIndependently settings
-- update paper
+MANUAL; - update paper
+
+---
+v2u (Codex App GPT-6.2):
+- add proto GIAANNproto2u1a - start LIF segment updates:
+	- implement arrayNumberOfColumnsPerColumnTypeSegment and arrayNumberOfFeaturesPerFeatureTypeSegment - which support more than 1 column per column segment, and more than 1 feature per feature segment respectively.
+	- if(inferenceLeakyIntegrateAndFire): interpret arrayNumberOfSegments and arrayNumberOfSegmentsFeatureType literally. I.e. interpret arrayNumberOfSegmentsFeatureType=4 with arrayNumberOfFeaturesPerFeatureTypeSegment=1 as; a) the soma receives all distance-one feature connections (in addition to the activations propagated from the last feature segment), b) the feature segments cover feature connection distances 2-4 [not 2-5!].
+	- if(inferenceLeakyIntegrateAndFire): with arrayNumberOfSegmentsFeatureType=1, all feature connections should be sent directly to the soma (i.e. distances 1->arrayNumberOfFeaturesPerFeatureTypeSegment; e.g. 1-4 if arrayNumberOfFeaturesPerFeatureTypeSegment=4 [not 1-5!]).

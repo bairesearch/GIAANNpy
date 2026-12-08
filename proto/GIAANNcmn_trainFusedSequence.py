@@ -18,6 +18,7 @@ GIA ANN common train Fused Sequence
 """
 
 from GIAANNcmn_globalDefs import *
+import GIAANNcmn_segmentDistances as segmentDistances
 
 if(optimiseTrainFusedSequenceUpdates):
 	import os
@@ -44,7 +45,6 @@ def prepare(sequence, concepts, starts, ends):
 		proximity = pt.ones(sequence.fs, dtype=arrayType)
 		if(trainConnectionStrengthNormaliseWrtContextLength):
 			proximity = trainConnectionStrengthProximityScale / pt.pow(pt.arange(sequence.fs, dtype=arrayType) + trainConnectionStrengthProximityDistanceOffset, trainConnectionStrengthProximityExponent)
-		connectionSegments = arrayNumberOfSegmentsFeatureDistance + (inferenceLeakyIntegrateAndFireSomaSegmentCount if inferenceLeakyIntegrateAndFire else trainSequenceBatchZero)
 		# Stock CUDA coalesces every raw packet. The hybrid driver uses a size threshold.
 		# An ordered pair emits at most one column and one feature edge; each word
 		# contributes at most one neuron update per segment. If both upper bounds
@@ -54,7 +54,7 @@ def prepare(sequence, concepts, starts, ends):
 			preparePackets = getExtension().prepareDriverPackets
 		else:
 			preparePackets = getExtension().preparePackets
-		result = preparePackets(optimiseTrainFusedSequenceUpdates, concepts, starts, ends, sequence.conceptIndicesInSequenceObservedTensor, features, steps, proximity, shape, arrayNumberOfSegmentsColumnDistance, arrayNumberOfSegmentsFeatureDistance, connectionSegments, trainConnectionsAllowSelfTransitions, debugConnectNodesToNextNodesInSequenceOnly, debugConnectColumnsToNextColumnsInSequenceOnly, trainSequenceBatchZero, trainSequenceBatchOne, trainFusedSourceRank, trainFusedConnectionRank, trainFusedPropertyDimension, trainFusedBranchDimension, trainFusedSegmentDimension, trainFusedBucketDimension, trainFusedTargetConceptDimension, trainFusedTargetFeatureDimension, trainFusedInvalidInput)
+		result = preparePackets(optimiseTrainFusedSequenceUpdates, concepts, starts, ends, sequence.conceptIndicesInSequenceObservedTensor, features, steps, proximity, shape, arrayNumberOfSegmentsColumnType, arrayNumberOfFeatureSegmentsForNeuronActivation, arrayNumberOfSegmentsFeatureType, segmentDistances.columnsPerSegment, segmentDistances.featuresPerSegment, trainConnectionsAllowSelfTransitions, debugConnectNodesToNextNodesInSequenceOnly, debugConnectColumnsToNextColumnsInSequenceOnly, trainSequenceBatchZero, trainSequenceBatchOne, trainFusedSourceRank, trainFusedConnectionRank, trainFusedPropertyDimension, trainFusedBranchDimension, trainFusedSegmentDimension, trainFusedBucketDimension, trainFusedTargetConceptDimension, trainFusedTargetFeatureDimension, trainFusedInvalidInput)
 		if(useDriverPackets):
 			neuronKeys, neurons, connectionKeys, connections = result
 			result = neuronKeys, sparseDriver.coalesceTensor(neurons), connectionKeys, sparseDriver.coalesceTensor(connections)

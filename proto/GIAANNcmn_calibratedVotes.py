@@ -23,6 +23,7 @@ from collections import deque
 from functools import lru_cache
 import numpy as np
 from GIAANNcmn_globalDefs import *
+import GIAANNcmn_segmentDistances as segmentDistances
 from GIAANNcmn_predictionBeamSearchObservedSources import outgoing, applyDendriticEvidence
 import GIAANNcmn_predictionContextLikelihood as likelihood
 
@@ -31,7 +32,7 @@ class SourceHistory:
 	def __init__(self, index):
 		if(inferenceUpgradeCalibratedVotes):
 			self.index = index
-			lags = min(upgradeSourceHistoryLags, arrayIndexSegmentSoma - arrayNumberOfSegmentsColumnDistance, inferenceContextLikelihoodHistoryLength - upgradeOne)
+			lags = min(upgradeSourceHistoryLags, inferenceContextLikelihoodHistoryLength - upgradeOne)
 			self.populations = deque(maxlen=lags + upgradeOne)
 			self.transitions = deque(maxlen=lags)
 			if(not hasattr(index, upgradeCalibratedSourceFrameAttribute)):
@@ -80,7 +81,7 @@ class SourceHistory:
 				for lag in range(upgradeOne, len(self.populations)):
 					_, sources, forward = self.populations[-lag - upgradeOne]
 					back = self.transitions[-lag] @ back if back.size and forward.size else forward
-					query = (arrayIndexSegmentSoma - lag) * database.c * database.f + physical
+					query = (arrayNumberOfSegments - segmentDistances.featureDistance(lag + upgradeOne)) * database.c * database.f + physical
 					original = database.contextLikelihoodHistory[-lag - upgradeOne]
 					nativeCounts = frameValues(original, query)
 					mixed = np.zeros(cells.size)

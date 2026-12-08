@@ -25,6 +25,7 @@ Supported training, source-reader and persistence entry points flush automatical
 
 
 from GIAANNcmn_globalDefs import *
+import GIAANNcmn_segmentDistances as segmentDistances
 
 if(optimisationStoreDatabaseResidentCoordinatesAsInt32):
 	if(optimiseTrainSequenceBatch):
@@ -159,7 +160,7 @@ def createTemporalConnections(active, columns, words, cs, fs, includeSameTime, m
 		if(patchTrainColumnStepsRepeatedColumns):
 			columnSteps = GIAANNcmn_trainColumnSteps.calculateColumnSteps(sequence, columns.device)
 		extension = getExtension()
-		result = extension.createTemporalConnections(optimiseTrainSequenceBatch, active, columns, words, cs, fs, includeSameTime, trainConnectionsAllowSelfTransitions, debugConnectNodesToNextNodesInSequenceOnly, debugConnectColumnsToNextColumnsInSequenceOnly, useSANI, arrayIndexSegmentLast, mode, parallelisation2TemporalModeColumns, parallelisation2TemporalModeFeatures, parallelisation2TemporalModeCombined, columnSegments, featureSegments, internalColumns, linkFirstColumn, linkFirstFeature, lastColumnSegment, parallelisation2MaximumSegments, trainSequenceBatchGrainSize, patchTrainColumnStepsRepeatedColumns, columnSteps, trainSequenceBatchInvalidInput)
+		result = extension.createTemporalConnections(optimiseTrainSequenceBatch, active, columns, words, cs, fs, includeSameTime, trainConnectionsAllowSelfTransitions, debugConnectNodesToNextNodesInSequenceOnly, debugConnectColumnsToNextColumnsInSequenceOnly, useSANI, arrayIndexSegmentLast, mode, parallelisation2TemporalModeColumns, parallelisation2TemporalModeFeatures, parallelisation2TemporalModeCombined, columnSegments, featureSegments, internalColumns, linkFirstColumn, linkFirstFeature, lastColumnSegment, segmentDistances.columnsPerSegment, segmentDistances.featuresPerSegment, inferenceLeakyIntegrateAndFire, parallelisation2MaximumSegments, trainSequenceBatchGrainSize, patchTrainColumnStepsRepeatedColumns, columnSteps, trainSequenceBatchInvalidInput)
 	return result
 
 

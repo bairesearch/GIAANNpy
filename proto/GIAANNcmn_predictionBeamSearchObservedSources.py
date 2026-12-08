@@ -30,6 +30,7 @@ import json
 from pathlib import Path
 import numpy as np
 from GIAANNcmn_globalDefs import *
+import GIAANNcmn_segmentDistances as segmentDistances
 import GIAANNcmn_databaseNetworkFiles as files
 import GIAANNcmn_predictionConstraints as constraints
 import GIAANNcmn_predictionContextLikelihood as likelihood
@@ -134,18 +135,20 @@ def applyDendriticEvidence(index, cells, masses):
 		# The beam supplies the immediate evidence. Start at the preceding dendritic frame.
 		for offset, frame in enumerate(reversed(database.contextLikelihoodHistory)):
 			if(offset > inferenceBeamSearchZero and frame is not None):
-				addSegmentEvidence(local, keys, base, frame, arrayIndexSegmentSoma - offset, stride, inferenceContextLikelihoodSmoothing)
+				addSegmentEvidence(local, keys, base, frame, arrayNumberOfSegments - segmentDistances.featureDistance(offset + inferenceBeamSearchOne), stride, inferenceContextLikelihoodSmoothing)
 		older = np.zeros_like(base)
 		frameCount = inferenceBeamSearchZero
 		boundary = database.columnLikelihoodColumn * database.f
 		left, right = keys.searchsorted((boundary, boundary + database.f))
 		for epoch, position, frameKeys, weights in database.columnLikelihoodHistory:
 			if(database.columnLikelihoodPosition - position >= inferenceContextLikelihoodHistoryLength and frameKeys.numel() > inferenceBeamSearchZero):
-				segment = arrayIndexSegmentLastColumn - (database.columnLikelihoodEpoch - epoch)
+				columnDistance = database.columnLikelihoodEpoch - epoch
+				segment = segmentDistances.columnLikelihoodSegment(columnDistance)
+				externalSegment = segmentDistances.columnLikelihoodSegment(columnDistance + inferenceBeamSearchOne)
 				frame = frameKeys, weights
 				addSegmentEvidence(older[left:right], keys[left:right], base[left:right], frame, segment, stride, inferenceBeamSearchOne)
-				addSegmentEvidence(older[:left], keys[:left], base[:left], frame, segment - inferenceBeamSearchOne, stride, inferenceBeamSearchOne)
-				addSegmentEvidence(older[right:], keys[right:], base[right:], frame, segment - inferenceBeamSearchOne, stride, inferenceBeamSearchOne)
+				addSegmentEvidence(older[:left], keys[:left], base[:left], frame, externalSegment, stride, inferenceBeamSearchOne)
+				addSegmentEvidence(older[right:], keys[right:], base[right:], frame, externalSegment, stride, inferenceBeamSearchOne)
 				frameCount += inferenceBeamSearchOne
 		# The native context probability normalisers are constant across the candidate cells and cancel.
 		evidence = inferenceContextLikelihoodContextWeight * local + inferenceColumnLikelihoodWeight * older / max(frameCount, inferenceBeamSearchOne)

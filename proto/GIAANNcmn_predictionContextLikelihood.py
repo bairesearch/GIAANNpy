@@ -25,10 +25,17 @@ import math
 import torch as pt
 
 from GIAANNcmn_globalDefs import *
+import GIAANNcmn_segmentDistances as segmentDistances
 import GIAANNcmn_databaseNetworkFiles
 import GIAANNcmn_predictionConstraints
 if(inferenceColumnLikelihood):
 	import GIAANNcmn_predictionColumnLikelihood
+
+
+if(inferenceContextLikelihood and segmentDistances.featuresPerSegment > 1):
+	featureDistances = pt.arange(inferenceContextLikelihoodOne, inferenceContextLikelihoodHistoryLength + inferenceContextLikelihoodOne, device=inferenceContextLikelihoodDevice)
+	featureSegmentProximityMass = pt.zeros(arrayNumberOfSegments, dtype=pt.float64, device=featureDistances.device)
+	featureSegmentProximityMass.scatter_add_(inferenceContextLikelihoodZero, arrayNumberOfSegments - segmentDistances.featureDistance(featureDistances), trainConnectionStrengthProximityScale / (featureDistances.to(pt.float64) + trainConnectionStrengthProximityDistanceOffset).pow(trainConnectionStrengthProximityExponent))
 
 
 def initialiseContextLikelihoodSequence(databaseNetworkObject):
@@ -122,15 +129,24 @@ def getContextLikelihoodFeatureFrame(databaseNetworkObject, connections):
 		indices = connections.indices()
 		values = connections.values()
 		segmentIndices = indices[inferenceContextLikelihoodSegmentDimension]
-		mask = (segmentIndices >= arrayNumberOfSegmentsColumnDistance) & (values > inferenceContextLikelihoodZero)
+		mask = (segmentIndices >= arrayNumberOfSegmentsColumnType) & (values > inferenceContextLikelihoodZero)
 		segmentIndices = segmentIndices[mask]
 		keys = (segmentIndices * databaseNetworkObject.c + indices[inferenceContextLikelihoodColumnDimension, mask]) * databaseNetworkObject.f + indices[inferenceContextLikelihoodFeatureDimension, mask]
-		# Undo the training distance multiplier to recover comparable occurrence counts.
-		distances = (arrayIndexSegmentSoma - segmentIndices + inferenceContextLikelihoodOne).to(pt.float64)
-		counts = values[mask].to(pt.float64) * (distances + trainConnectionStrengthProximityDistanceOffset).pow(trainConnectionStrengthProximityExponent) / trainConnectionStrengthProximityScale
+		counts = calculateFeatureOccurrenceCounts(values[mask], segmentIndices)
+	return keys, counts
+
+
+def calculateFeatureOccurrenceCounts(values, segmentIndices):
+	if(inferenceContextLikelihood):
+		if(segmentDistances.featuresPerSegment > inferenceContextLikelihoodOne):
+			# Pooled strengths give a proximity-weighted mean occurrence count per represented lag.
+			counts = values.to(pt.float64) / featureSegmentProximityMass[segmentIndices]
+		else:
+			distances = (arrayIndexSegmentSoma - segmentIndices + inferenceContextLikelihoodOne).to(pt.float64)
+			counts = values.to(pt.float64) * (distances + trainConnectionStrengthProximityDistanceOffset).pow(trainConnectionStrengthProximityExponent) / trainConnectionStrengthProximityScale
 		if(not pt.isfinite(counts).all() or (counts <= inferenceContextLikelihoodZero).any()):
 			raise RuntimeError(inferenceContextLikelihoodInvalidConnections)
-	return keys, counts
+	return counts
 
 
 def scoreContextLikelihoodCandidates(databaseNetworkObject, columnIndices, featureIndices, activationValues, constraintState):
@@ -176,7 +192,7 @@ def gatherContextLikelihoodCounts(databaseNetworkObject, columnIndices, featureI
 		for offset, frame in enumerate(reversed(databaseNetworkObject.contextLikelihoodHistory)):
 			if(frame is not None):
 				keys, counts = frame
-				candidateKeys = ((arrayIndexSegmentSoma - offset) * databaseNetworkObject.c + columnIndices) * databaseNetworkObject.f + featureIndices
+				candidateKeys = ((arrayNumberOfSegments - segmentDistances.featureDistance(offset + inferenceContextLikelihoodOne)) * databaseNetworkObject.c + columnIndices) * databaseNetworkObject.f + featureIndices
 				if(keys.numel() > inferenceContextLikelihoodZero):
 					positions = pt.searchsorted(keys, candidateKeys).clamp(max=keys.numel() - inferenceContextLikelihoodOne)
 					present = keys[positions] == candidateKeys

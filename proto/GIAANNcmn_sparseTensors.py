@@ -20,6 +20,7 @@ GIA ANN common predictive sparse Tensors
 import torch as pt
 
 from GIAANNcmn_globalDefs import *
+import GIAANNcmn_segmentDistances as segmentDistances
 if(useGPUcustomSparseTensorDriver):
 	import GIAANNcmn_gpuCustomSparseTensorDriver as sparseDriver
 elif(useGPUCPUhybridCustomSparseTensorDriver):
@@ -772,7 +773,7 @@ def neuronActivationSparse(globalFeatureNeuronsActivation, algorithmMatrixSANIme
 				else:
 					featureNeuronsActive = globalFeatureNeuronsActivation.sum(dim=0) 	#sum activations across all segments
 				if(enforceActivationAcrossSegmentsIgnoreInternalColumn):
-					lastSegmentConstraint = arrayIndexSegmentAdjacentColumn	#ignore internal column activation requirement
+					lastSegmentConstraint = segmentDistances.adjacentColumnSegment	#ignore internal column activation requirement
 				else:
 					lastSegmentConstraint = arrayIndexSegmentLast
 				if(algorithmMatrixSANIenforceRequirement=="enforceAnySegmentMustBeActive"):
@@ -814,7 +815,7 @@ def neuronActivationSparseBinaryTree(globalFeatureNeuronsActivation, algorithmMa
 		if(useSANI):
 			if(algorithmMatrixSANImethod=="enforceActivationAcrossSegments"):
 				if(enforceActivationAcrossSegmentsIgnoreInternalColumn):
-					lastSegmentConstraint = arrayIndexSegmentAdjacentColumn
+					lastSegmentConstraint = segmentDistances.adjacentColumnSegment
 				else:
 					lastSegmentConstraint = arrayIndexSegmentLast
 				if(lastSegmentConstraint < arrayIndexSegmentFirst or lastSegmentConstraint >= arrayNumberOfSegments):
@@ -840,14 +841,14 @@ def calculateAllSegmentConstraintIndexRange(lastSegmentConstraint):
 	if(lastSegmentConstraint < arrayIndexSegmentFirst or lastSegmentConstraint >= arrayNumberOfSegments):
 		raise RuntimeError("calculateAllSegmentConstraintIndexRange error: lastSegmentConstraint out of range")
 	firstSegmentConstraint = arrayIndexSegmentFirst
-	if(useSANIfeaturesAndColumns and enforceAllSegmentsMustBeActiveFeatureSegmentsOnly and lastSegmentConstraint >= arrayNumberOfSegmentsColumnDistance):
-		if(arrayNumberOfSegmentsColumnDistance <= arrayIndexSegmentFirst or arrayNumberOfSegmentsColumnDistance >= arrayNumberOfSegments):
-			raise RuntimeError("calculateAllSegmentConstraintIndexRange error: arrayNumberOfSegmentsColumnDistance out of range")
-		firstSegmentConstraint = arrayNumberOfSegmentsColumnDistance
+	if(useSANIfeaturesAndColumns and enforceAllSegmentsMustBeActiveFeatureSegmentsOnly and lastSegmentConstraint >= arrayNumberOfSegmentsColumnType):
+		if(arrayNumberOfSegmentsColumnType <= arrayIndexSegmentFirst or arrayNumberOfSegmentsColumnType >= arrayNumberOfSegments):
+			raise RuntimeError("calculateAllSegmentConstraintIndexRange error: arrayNumberOfSegmentsColumnType out of range")
+		firstSegmentConstraint = arrayNumberOfSegmentsColumnType
 	if(firstSegmentConstraint < arrayIndexSegmentFirst or firstSegmentConstraint > lastSegmentConstraint):
 		raise RuntimeError("calculateAllSegmentConstraintIndexRange error: firstSegmentConstraint out of range")
-	if(useSANIfeaturesAndColumns and not enforceAllSegmentsMustBeActiveFeatureSegmentsOnly and lastSegmentConstraint >= arrayNumberOfSegmentsColumnDistance):
-		if(arrayIndexSegmentInternalColumn < arrayIndexSegmentFirst or arrayIndexSegmentInternalColumn >= arrayNumberOfSegmentsColumnDistance):
+	if(useSANIfeaturesAndColumns and not enforceAllSegmentsMustBeActiveFeatureSegmentsOnly and lastSegmentConstraint >= arrayNumberOfSegmentsColumnType):
+		if(arrayIndexSegmentInternalColumn < arrayIndexSegmentFirst or arrayIndexSegmentInternalColumn >= arrayNumberOfSegmentsColumnType):
 			raise RuntimeError("calculateAllSegmentConstraintIndexRange error: arrayIndexSegmentInternalColumn out of range")
 		result = []
 		for segmentIndex in range(firstSegmentConstraint, lastSegmentConstraint+1):

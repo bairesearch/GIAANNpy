@@ -21,6 +21,7 @@ import torch as pt
 import time
 
 from GIAANNcmn_globalDefs import *
+import GIAANNcmn_segmentDistances as segmentDistances
 import GIAANNcmn_debug
 import GIAANNcmn_sparseTensors
 import GIAANNcmn_inferenceDuringTrain
@@ -1063,6 +1064,7 @@ def assignFeatureConnectionsToTargetSegmentsSparse(branchIndices, sourceConceptI
 		conceptDistances = pt.abs(targetConceptIndices - sourceConceptIndices)
 		if(patchTrainColumnStepsRepeatedColumns):
 			conceptDistances = GIAANNcmn_trainColumnSteps.calculateColumnDistances(sequenceObservedColumns, sourceConceptIndices, targetConceptIndices)
+		conceptDistances = segmentDistances.columnDistance(conceptDistances, True)
 		if(inferenceLeakyIntegrateAndFire):
 			connectionsSegmentIndex = arrayIndexSegmentLastColumn - conceptDistances
 		else:
@@ -1082,56 +1084,51 @@ def assignFeatureConnectionsToTargetSegmentsSparse(branchIndices, sourceConceptI
 					connectionsSegmentIndex = connectionsSegmentIndex[validColumnDistanceMask].clamp(min=0, max=arrayNumberOfSegments-1).long()
 				indicesList.append(pt.stack((branchIndices[validColumnDistanceMask], connectionsSegmentIndex, sourceConceptIndices[validColumnDistanceMask], sourceFeatureIndices[validColumnDistanceMask], targetConceptIndices[validColumnDistanceMask], targetFeatureIndices[validColumnDistanceMask]), dim=0))
 	elif(useSANIfeatures):
-		relativeDistance = targetWordOrder - sourceWordOrder
+		relativeDistance = segmentDistances.featureDistance(targetWordOrder - sourceWordOrder)
 		if(SANIfeaturesLinkFirstSegmentToAllPriorTrainSeqTokens):
-			relativeDistance = pt.clamp(relativeDistance, min=1)
 			connectionsSegmentIndex = arrayNumberOfSegments - relativeDistance
 			connectionsSegmentIndex = connectionsSegmentIndex.clamp(min=0, max=arrayNumberOfSegments-1).long()
 			indicesList.append(pt.stack((branchIndices, connectionsSegmentIndex, sourceConceptIndices, sourceFeatureIndices, targetConceptIndices, targetFeatureIndices), dim=0))
 		else:
-			relativeDistance = pt.clamp(relativeDistance, min=1)
 			validDistanceMask = relativeDistance <= arrayNumberOfSegments
 			if(validDistanceMask.any()):
 				connectionsSegmentIndex = arrayNumberOfSegments - relativeDistance
 				connectionsSegmentIndex = connectionsSegmentIndex.clamp(min=0, max=arrayNumberOfSegments-1).long()
 				indicesList.append(pt.stack((branchIndices[validDistanceMask], connectionsSegmentIndex[validDistanceMask], sourceConceptIndices[validDistanceMask], sourceFeatureIndices[validDistanceMask], targetConceptIndices[validDistanceMask], targetFeatureIndices[validDistanceMask]), dim=0))
 	elif(useSANIfeaturesAndColumns):
-		relativeDistance = targetWordOrder - sourceWordOrder
-		featureSegmentsOffset = arrayNumberOfSegmentsColumnDistance
-		featureDistanceLimit = arrayNumberOfSegmentsFeatureDistance
-		if(inferenceLeakyIntegrateAndFire):
-			featureDistanceLimit += inferenceLeakyIntegrateAndFireSomaSegmentCount
+		relativeDistance = segmentDistances.featureDistance(targetWordOrder - sourceWordOrder)
+		featureSegmentsOffset = arrayNumberOfSegmentsColumnType
+		featureDistanceLimit = arrayNumberOfSegmentsFeatureType
 		if(SANIfeaturesLinkFirstSegmentToAllPriorTrainSeqTokens):
-			relativeDistanceFeature = pt.clamp(relativeDistance, min=1, max=featureDistanceLimit)
-			featureSegmentIndex = featureSegmentsOffset + featureDistanceLimit - relativeDistanceFeature
+			featureSegmentIndex = featureSegmentsOffset + featureDistanceLimit - relativeDistance
 			featureSegmentIndex = featureSegmentIndex.clamp(min=featureSegmentsOffset, max=arrayNumberOfSegments-1).long()
 			indicesList.append(pt.stack((branchIndices, featureSegmentIndex, sourceConceptIndices, sourceFeatureIndices, targetConceptIndices, targetFeatureIndices), dim=0))
 		else:
-			relativeDistanceFeature = pt.clamp(relativeDistance, min=1)
-			validFeatureDistanceMask = relativeDistanceFeature <= featureDistanceLimit
+			validFeatureDistanceMask = relativeDistance <= featureDistanceLimit
 			if(validFeatureDistanceMask.any()):
-				featureSegmentIndex = featureSegmentsOffset + featureDistanceLimit - relativeDistanceFeature
+				featureSegmentIndex = featureSegmentsOffset + featureDistanceLimit - relativeDistance
 				featureSegmentIndex = featureSegmentIndex.clamp(min=featureSegmentsOffset, max=arrayNumberOfSegments-1).long()
 				indicesList.append(pt.stack((branchIndices[validFeatureDistanceMask], featureSegmentIndex[validFeatureDistanceMask], sourceConceptIndices[validFeatureDistanceMask], sourceFeatureIndices[validFeatureDistanceMask], targetConceptIndices[validFeatureDistanceMask], targetFeatureIndices[validFeatureDistanceMask]), dim=0))
-		if(arrayNumberOfSegmentsColumnDistance > 0):
+		if(arrayNumberOfSegmentsColumnType > 0):
 			conceptDistances = pt.abs(targetConceptIndices - sourceConceptIndices)
 			if(patchTrainColumnStepsRepeatedColumns):
 				conceptDistances = GIAANNcmn_trainColumnSteps.calculateColumnDistances(sequenceObservedColumns, sourceConceptIndices, targetConceptIndices)
+			conceptDistances = segmentDistances.columnDistance(conceptDistances, useSANIfeaturesAndColumnsInternal)
 			if(useSANIfeaturesAndColumnsInternal):
-				columnSegmentIndex = arrayNumberOfSegmentsColumnDistance - conceptDistances - 1
+				columnSegmentIndex = arrayNumberOfSegmentsColumnType - conceptDistances - 1
 			else:
-				columnSegmentIndex = arrayNumberOfSegmentsColumnDistance - conceptDistances
+				columnSegmentIndex = arrayNumberOfSegmentsColumnType - conceptDistances
 			if(SANIcolumnsLinkFirstSegmentToAllPriorTrainSeqTokens):
-				columnSegmentIndex = columnSegmentIndex.clamp(min=0, max=arrayNumberOfSegmentsColumnDistance-1).long()
+				columnSegmentIndex = columnSegmentIndex.clamp(min=0, max=arrayNumberOfSegmentsColumnType-1).long()
 				validColumnMask = pt.ones((branchIndices.shape[0],), dtype=pt.bool, device=connectionDevice)
 				if(not useSANIfeaturesAndColumnsInternal):
 					validColumnMask = conceptDistances > 0
 			else:
 				if(useSANIfeaturesAndColumnsInternal):
-					validColumnMask = conceptDistances < arrayNumberOfSegmentsColumnDistance
+					validColumnMask = conceptDistances < arrayNumberOfSegmentsColumnType
 				else:
-					validColumnMask = pt.logical_and(conceptDistances > 0, conceptDistances <= arrayNumberOfSegmentsColumnDistance)
-				columnSegmentIndex = columnSegmentIndex.clamp(min=0, max=arrayNumberOfSegmentsColumnDistance-1).long()
+					validColumnMask = pt.logical_and(conceptDistances > 0, conceptDistances <= arrayNumberOfSegmentsColumnType)
+				columnSegmentIndex = columnSegmentIndex.clamp(min=0, max=arrayNumberOfSegmentsColumnType-1).long()
 			if(validColumnMask.any()):
 				indicesList.append(pt.stack((branchIndices[validColumnMask], columnSegmentIndex[validColumnMask], sourceConceptIndices[validColumnMask], sourceFeatureIndices[validColumnMask], targetConceptIndices[validColumnMask], targetFeatureIndices[validColumnMask]), dim=0))
 	else:
@@ -1293,6 +1290,7 @@ def assignFeatureConnectionsToTargetSegments(featureConnectionsActive, cs, fs, f
 		if(patchTrainColumnStepsRepeatedColumns):
 			conceptNeuronsConceptOrder1d = GIAANNcmn_trainColumnSteps.calculateColumnSteps(sequenceObservedColumns, device)
 		conceptNeuronsDistances = pt.abs(conceptNeuronsConceptOrder1d.unsqueeze(1) - conceptNeuronsConceptOrder1d).reshape(cs, cs)
+		conceptNeuronsDistances = segmentDistances.columnDistance(conceptNeuronsDistances, True)
 		if(inferenceLeakyIntegrateAndFire):
 			connectionsSegmentIndex = arrayIndexSegmentLastColumn-conceptNeuronsDistances
 		else:
@@ -1317,8 +1315,7 @@ def assignFeatureConnectionsToTargetSegments(featureConnectionsActive, cs, fs, f
 		wordOrderTensor = featureNeuronsWordOrder.to(device)
 		wordOrderSource = wordOrderTensor.view(cs, fs, 1, 1).expand(cs, fs, cs, fs)
 		wordOrderTarget = wordOrderTensor.view(1, 1, cs, fs).expand(cs, fs, cs, fs)
-		relativeDistance = (wordOrderTarget - wordOrderSource)
-		relativeDistance = pt.clamp(relativeDistance, min=1)
+		relativeDistance = segmentDistances.featureDistance(wordOrderTarget - wordOrderSource)
 		if(SANIfeaturesLinkFirstSegmentToAllPriorTrainSeqTokens):
 			connectionsSegmentIndex = arrayNumberOfSegments - relativeDistance
 			connectionsSegmentIndex = connectionsSegmentIndex.clamp(min=0, max=arrayNumberOfSegments-1).long()
@@ -1336,21 +1333,17 @@ def assignFeatureConnectionsToTargetSegments(featureConnectionsActive, cs, fs, f
 		wordOrderTensor = featureNeuronsWordOrder.to(device)
 		wordOrderSource = wordOrderTensor.view(cs, fs, 1, 1).expand(cs, fs, cs, fs)
 		wordOrderTarget = wordOrderTensor.view(1, 1, cs, fs).expand(cs, fs, cs, fs)
-		relativeDistance = (wordOrderTarget - wordOrderSource)
-		featureDistanceLimit = arrayNumberOfSegmentsFeatureDistance
-		if(inferenceLeakyIntegrateAndFire):
-			featureDistanceLimit += inferenceLeakyIntegrateAndFireSomaSegmentCount
+		relativeDistance = segmentDistances.featureDistance(wordOrderTarget - wordOrderSource)
+		featureDistanceLimit = arrayNumberOfSegmentsFeatureType
 		if(SANIfeaturesLinkFirstSegmentToAllPriorTrainSeqTokens):
-			relativeDistance = pt.clamp(relativeDistance, min=1, max=featureDistanceLimit)
-			featureSegmentsOffset = arrayNumberOfSegmentsColumnDistance
+			featureSegmentsOffset = arrayNumberOfSegmentsColumnType
 			featureSegmentIndex = featureSegmentsOffset + featureDistanceLimit - relativeDistance
 			featureSegmentIndex = featureSegmentIndex.clamp(min=featureSegmentsOffset, max=arrayNumberOfSegments-1).long()
 			featureConnectionsSegmentMask = pt.zeros((arrayNumberOfSegments, cs, fs, cs, fs), dtype=pt.bool, device=device)
 			featureConnectionsSegmentMask.scatter_(0, featureSegmentIndex.unsqueeze(0), True)
 		else:
-			relativeDistance = pt.clamp(relativeDistance, min=1)
 			validDistanceMask = (relativeDistance <= featureDistanceLimit)
-			featureSegmentsOffset = arrayNumberOfSegmentsColumnDistance
+			featureSegmentsOffset = arrayNumberOfSegmentsColumnType
 			featureSegmentIndex = featureSegmentsOffset + featureDistanceLimit - relativeDistance
 			featureSegmentIndex = featureSegmentIndex.clamp(min=featureSegmentsOffset, max=arrayNumberOfSegments-1).long()
 			featureConnectionsSegmentMask = pt.zeros((arrayNumberOfSegments, cs, fs, cs, fs), dtype=pt.bool, device=device)
@@ -1361,23 +1354,24 @@ def assignFeatureConnectionsToTargetSegments(featureConnectionsActive, cs, fs, f
 		if(patchTrainColumnStepsRepeatedColumns):
 			conceptNeuronsConceptOrder1d = GIAANNcmn_trainColumnSteps.calculateColumnSteps(sequenceObservedColumns, device)
 		conceptNeuronsDistances = pt.abs(conceptNeuronsConceptOrder1d.unsqueeze(1) - conceptNeuronsConceptOrder1d).reshape(cs, cs)
+		conceptNeuronsDistances = segmentDistances.columnDistance(conceptNeuronsDistances, useSANIfeaturesAndColumnsInternal)
 		conceptNeuronsDistances = conceptNeuronsDistances.view(cs, 1, cs, 1).expand(cs, fs, cs, fs)
-		if(arrayNumberOfSegmentsColumnDistance > 0):
+		if(arrayNumberOfSegmentsColumnType > 0):
 			if(useSANIfeaturesAndColumnsInternal):
 				# Include internal column as the most proximal concept segment.
-				columnSegmentIndex = arrayNumberOfSegmentsColumnDistance - conceptNeuronsDistances - 1
+				columnSegmentIndex = arrayNumberOfSegmentsColumnType - conceptNeuronsDistances - 1
 			else:
 				# External columns only: exclude the internal column from concept segments.
-				columnSegmentIndex = arrayNumberOfSegmentsColumnDistance - conceptNeuronsDistances
+				columnSegmentIndex = arrayNumberOfSegmentsColumnType - conceptNeuronsDistances
 			validColumnMask = None
 			if(SANIcolumnsLinkFirstSegmentToAllPriorTrainSeqTokens):
-				columnSegmentIndex = columnSegmentIndex.clamp(min=0, max=arrayNumberOfSegmentsColumnDistance-1).long()
+				columnSegmentIndex = columnSegmentIndex.clamp(min=0, max=arrayNumberOfSegmentsColumnType-1).long()
 			else:
 				if(useSANIfeaturesAndColumnsInternal):
-					validColumnMask = conceptNeuronsDistances < arrayNumberOfSegmentsColumnDistance
+					validColumnMask = conceptNeuronsDistances < arrayNumberOfSegmentsColumnType
 				else:
-					validColumnMask = pt.logical_and(conceptNeuronsDistances > 0, conceptNeuronsDistances <= arrayNumberOfSegmentsColumnDistance)
-				columnSegmentIndex = columnSegmentIndex.clamp(min=0, max=arrayNumberOfSegmentsColumnDistance-1).long()
+					validColumnMask = pt.logical_and(conceptNeuronsDistances > 0, conceptNeuronsDistances <= arrayNumberOfSegmentsColumnType)
+				columnSegmentIndex = columnSegmentIndex.clamp(min=0, max=arrayNumberOfSegmentsColumnType-1).long()
 			columnSegmentMask = pt.zeros((arrayNumberOfSegments, cs, fs, cs, fs), dtype=pt.bool, device=device)
 			columnSegmentMask.scatter_(0, columnSegmentIndex.unsqueeze(0), True)
 			if(SANIcolumnsLinkFirstSegmentToAllPriorTrainSeqTokens and not useSANIfeaturesAndColumnsInternal):

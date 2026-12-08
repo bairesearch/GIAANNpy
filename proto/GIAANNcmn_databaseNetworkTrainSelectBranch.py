@@ -306,7 +306,7 @@ def filterTrainSelectMostSimilarBranchComparisonConnections(prospectiveConnectio
 				raise RuntimeError("filterTrainSelectMostSimilarBranchComparisonConnections error: trainSelectMostSimilarBranchCompareFeatureSegmentsOnly requires feature segments")
 			featureSegmentStart = arrayIndexSegmentFirst
 			if(useSANIfeaturesAndColumns):
-				featureSegmentStart = arrayNumberOfSegmentsColumnDistance
+				featureSegmentStart = arrayNumberOfSegmentsColumnType
 			if(featureSegmentStart < arrayIndexSegmentFirst or featureSegmentStart >= int(prospectiveConnectionsSparse.shape[trainSelectMostSimilarBranchProspectiveConnectionSegmentDimension])):
 				raise RuntimeError("filterTrainSelectMostSimilarBranchComparisonConnections error: feature segment start index out of range")
 			prospectiveConnectionIndices = prospectiveConnectionsSparse.indices()

@@ -138,7 +138,7 @@ if(useDefaultsV2):
 else:
 	inferenceLeakyIntegrateAndFire = False
 if(inferenceLeakyIntegrateAndFire):
-	inferenceLeakyIntegrateAndFireSomaSegmentCount = 1	#mandatory: the soma is one additional artificial segment beyond the configured receptive-field segments
+	inferenceLeakyIntegrateAndFireSomaSegmentCount = 1	#the soma occupies the final segment of the LIF array
 	if(useBenchmarkDefaultsEvalTestSetOptim):
 		inferenceLeakyIntegrateAndFireSomaActivationThreshold = 0.008	#default: 0.008	 #optimised for continuous connection-strength activations
 	else:
@@ -199,7 +199,7 @@ elif(useDefault):
 	trainMaxSequences = 5000	#dev: 5000, 200000, 1000000 	#default: 5000	  #adjust as needed	#max sequences for train
 	databaseFolderBase = databaseFolderBaseSSD
 elif(useBenchmark):
-	trainMaxSequences = 1600000	#10000, 100000, 400000, 800000, 1600000	#5000, 200000, 1000000
+	trainMaxSequences = 100000	#10000, 100000, 400000, 800000, 1600000	#5000, 200000, 1000000
 	databaseFolderBase = databaseFolderBaseSSD
 elif(useAutoresearch):
 	trainMaxSequences = 50000	#5000
@@ -1095,8 +1095,15 @@ optimisationNormaliseSourceFeatureIndicesDisabled = False	#default: False	#orig:
 optimisationObservedColumnsWriteMetadataCheck = False	#default: False, orig: False
 optimisationArrayIndexPropertiesEfficientSerialConnections = False	#default: False #orig: True	#uses less GPU RAM
 optimisationArrayIndexPropertiesEfficientSerialNeurons = False	#default: False #orig: False
+if(useBenchmark and executionMode == "train" and trainMaxSequences == 100000 and useModalityNLP and useDefaultsV2 and not multipleDendriticBranches and storeDatabaseFeatureConnectionsAndColumnFeatureNeuronsInRam and not (useGPUdatabase or useGPUdense or useGPUsparse or useGPUstockSparseTensorDriver or useGPUcustomSparseTensorDriver or useGPUCPUhybridCustomSparseTensorDriver)):
+	optimiseTrain100kBenchmark52GB = True	#optional
+	optimiseTrain100kBenchmark42GB = False	#optional
+else:
+	optimiseTrain100kBenchmark52GB = False
+	optimiseTrain100kBenchmark42GB = False
+
 optimisationStoreDatabaseResidentCoordinatesAsInt32 = False	#default: False	#orig: False	#~25% database size reduction in RAM (designed for storeDatabaseFeatureConnectionsAndColumnFeatureNeuronsInRam), approx 25% slower train time
-if(useGPUstockSparseTensorDriver and executionMode == "train"):
+if((useGPUstockSparseTensorDriver and executionMode == "train") or (optimiseTrain100kBenchmark52GB or optimiseTrain100kBenchmark42GB)):
 	optimisationStoreDatabaseResidentCoordinatesAsInt32 = True
 if(optimisationStoreDatabaseResidentCoordinatesAsInt32):
 	databaseResidentCoordinateDtype = pt.int32
@@ -1314,6 +1321,12 @@ if(optimiseTrainSequenceBatch):
 		if(useGPUstockSparseTensorDriver):
 			trainPreparationWorkerCount = 2
 			trainPreparationPrefetchArticles = 4
+		elif(optimiseTrain100kBenchmark52GB):
+			trainPreparationWorkerCount = 6
+			trainPreparationPrefetchArticles = 12
+		elif(optimiseTrain100kBenchmark42GB):
+			trainPreparationWorkerCount = 2
+			trainPreparationPrefetchArticles = 4
 		parallelisation3WorkerCount = trainPreparationWorkerCount
 		parallelisation3TrainingThreads = trainPreparationTrainingThreads
 		parallelisation3PrefetchArticles = trainPreparationPrefetchArticles
@@ -1529,6 +1542,8 @@ printSequenceTerminalSafeTextEmpty = ""
 
 
 #Debug vars;
+debugMultipleFeaturesAndColumnsPerSegment = False
+
 debugDisableDatabaseFileWrite = False	#skip final database saves and auxiliary dataset exports; per-sequence saves in non-RAM mode are unaffected
 if(debugDisableDatabaseFileWrite):
 	if(executionMode=="trainAndInference"):
@@ -1775,6 +1790,7 @@ arrayNumberOfPropertiesInference = len(arrayPropertiesListInference)
 
 #SANI settings;
 arrayIndexSegmentFirst = 0
+inferenceLeakyIntegrateAndFireHasFeatureDendrites = False
 enforceSequentialActivationFeatureSegmentsOnly = False #derived var
 if(useSANI):
 	if(useDefaultsV2):
@@ -1807,6 +1823,14 @@ if(useSANI):
 			useSANIfeatures = False #assign segments by feature proximity to connection target during train
 			useSANIfeaturesAndColumns = True	#assign segments by column proximity first then feature proximity
 
+		if(debugMultipleFeaturesAndColumnsPerSegment):
+			arrayNumberOfColumnsPerColumnTypeSegment = math.floor(numSeedTokensInference / 2)
+			arrayNumberOfFeaturesPerFeatureTypeSegment = math.floor(numSeedTokensInference / 2) 
+			if(inferenceLeakyIntegrateAndFire):
+				arrayNumberOfFeaturesPerFeatureTypeSegment += inferenceLeakyIntegrateAndFireSomaSegmentCount	#existing databases counted only feature dendrites here
+		else:
+			arrayNumberOfColumnsPerColumnTypeSegment = 1	#default: 1 #orig: 1
+			arrayNumberOfFeaturesPerFeatureTypeSegment = 1	#default: 1 #orig: 1
 		if(useSANIfeaturesAndColumns):
 			useSANIfeaturesAndColumnsInternal = True	#default: True	#orig: False	#also include internal columns in column segments (not just external columns)
 			#these are highly dependent on numSeedTokensInference and the specific seed text (ie number of features per column);
@@ -1815,20 +1839,30 @@ if(useSANI):
 			else:
 				SANIfeaturesAndColumnsDistribution="doubleFeatureSegments"	#orig: doubleFeatureSegments
 			if(SANIfeaturesAndColumnsDistribution=="doubleFeatureSegments"):
-				arrayNumberOfSegmentsColumnDistance = math.floor(numSeedTokensInference / 4) + 1	#orig: + 1	#min number of concept/column segments (if useSANIfeaturesAndColumnsInternal, includes internal column segment)
-				arrayNumberOfSegmentsFeatureDistance = math.ceil(numSeedTokensInference / 2) + 1 	#number of nearest features to target node
+				arrayNumberOfSegmentsColumnType = math.floor(numSeedTokensInference / 4) + 1	#orig: + 1	#min number of concept/column segments (if useSANIfeaturesAndColumnsInternal, includes internal column segment)
+				arrayNumberOfSegmentsFeatureType = math.ceil(numSeedTokensInference / 2) + 1 	#number of nearest features to target node
 			elif(SANIfeaturesAndColumnsDistribution=="matchedSegments"):
-				arrayNumberOfSegmentsColumnDistance = math.floor(numSeedTokensInference / 2)
-				arrayNumberOfSegmentsFeatureDistance = math.floor(numSeedTokensInference / 2)
-			arrayNumberOfSegments = arrayNumberOfSegmentsColumnDistance + arrayNumberOfSegmentsFeatureDistance
+				if(debugMultipleFeaturesAndColumnsPerSegment):
+					arrayNumberOfSegmentsColumnType = 1
+					arrayNumberOfSegmentsFeatureType = 1
+				else:
+					arrayNumberOfSegmentsColumnType = math.floor(numSeedTokensInference / 2)
+					arrayNumberOfSegmentsFeatureType = math.floor(numSeedTokensInference / 2)
+			if(inferenceLeakyIntegrateAndFire and not debugMultipleFeaturesAndColumnsPerSegment):
+				arrayNumberOfSegmentsFeatureType += inferenceLeakyIntegrateAndFireSomaSegmentCount	#existing databases counted only feature dendrites here
+			arrayNumberOfSegments = arrayNumberOfSegmentsColumnType + arrayNumberOfSegmentsFeatureType
 		elif(useSANIcolumns):
 			if(multisentencePredictions):
-				arrayNumberOfSegments = arrayNumberOfSegmentsColumnDistance = math.floor(numSeedTokensInference / 4) + 1	#orig: + 1	#* numSentencesPerSequence 	#default: 5	#min number of external and internal column connections to target node
+				arrayNumberOfSegmentsColumnType = math.floor(numSeedTokensInference / 4) + 1	#orig: + 1	#* numSentencesPerSequence 	#default: 5	#min number of external and internal column connections to target node
 			else:
-				arrayNumberOfSegments = arrayNumberOfSegmentsColumnDistance = math.floor(numSeedTokensInference / 4) + 1	#orig: + 1	#default: 2	#orig:3		#min number of external and internal column connections to target node
+				arrayNumberOfSegmentsColumnType = math.floor(numSeedTokensInference / 4) + 1	#orig: + 1	#default: 2	#orig:3		#min number of external and internal column connections to target node
 					#max number of SANI segments per sequence (= max number of concept columns per sequence - 1)
 					#note if arrayNumberOfSegments=3 then;	sIndex=2: sequential segment connections for current column, sIndex=1: adjacent column connections, sIndex=0: preceding column connections
 					#must be less than the (total number of concepts in a sequence - total number of concepts in effective predictive seed sequence)
+			if(inferenceLeakyIntegrateAndFire):
+				arrayNumberOfSegments = arrayNumberOfSegmentsColumnType + inferenceLeakyIntegrateAndFireSomaSegmentCount
+			else:
+				arrayNumberOfSegments = arrayNumberOfSegmentsColumnType
 		elif(useSANIfeatures):
 			if(enforceDirectConnectionsSANIminimal):
 				arrayNumberOfSegments = 2
@@ -1837,6 +1871,17 @@ if(useSANI):
 				#arrayNumberOfSegments = math.ceil(numSeedTokensInference / 2) + 1	#temp for benchmarking compared to useSANIfeaturesAndColumns/useSANIcolumns [remove this]
 	
 	assert (int(useSANIcolumns) + int(useSANIfeatures) + int(useSANIfeaturesAndColumns)) == 1
+	if(inferenceLeakyIntegrateAndFire and (useSANIfeatures or useSANIfeaturesAndColumns)):
+		if(useSANIfeatures):
+			arrayNumberOfSegmentsFeatureType = arrayNumberOfSegments
+		if(type(arrayNumberOfSegmentsFeatureType) is not int or arrayNumberOfSegmentsFeatureType < inferenceLeakyIntegrateAndFireSomaSegmentCount):
+			raise ValueError(f"{arrayNumberOfSegmentsFeatureType=}")
+		inferenceLeakyIntegrateAndFireHasFeatureDendrites = arrayNumberOfSegmentsFeatureType > inferenceLeakyIntegrateAndFireSomaSegmentCount
+		if(not inferenceLeakyIntegrateAndFireHasFeatureDendrites):
+			SANIfeaturesLinkFirstSegmentToAllPriorTrainSeqTokens = False	#the soma's direct connections are bounded by the configured width
+	if(useSANIfeaturesAndColumns):
+		# Train neuron activity on the feature dendrites, or on the soma when it is the sole feature slot.
+		arrayNumberOfFeatureSegmentsForNeuronActivation = arrayNumberOfSegmentsFeatureType - int(inferenceLeakyIntegrateAndFireHasFeatureDendrites)
 	if(useInference and inferenceLeakyIntegrateAndFire):
 		if(useSANIcolumns or useSANIfeaturesAndColumns):
 			if(inferenceEvaluateTestSet and not inferenceUseNextTokenPredictionsOrTargetsToActivateNextColumnFeatures):
@@ -1855,26 +1900,27 @@ if(useSANI):
 			
 	if(useSANIfeaturesAndColumns):
 		arrayIndexSegmentLast = arrayNumberOfSegments-1	#last feature index
-		arrayIndexSegmentInternalColumn = arrayNumberOfSegmentsColumnDistance-1	#last concept segment/current internal column
+		arrayIndexSegmentInternalColumn = arrayNumberOfSegmentsColumnType-1	#last concept segment/current internal column
 		arrayIndexSegmentLastColumn = arrayIndexSegmentInternalColumn
 		#arrayIndexSegmentAdjacentColumn = arrayIndexSegmentInternalColumn
 	elif(useSANIcolumns):
-		arrayIndexSegmentLast = arrayNumberOfSegments-1
+		arrayIndexSegmentLast = arrayNumberOfSegmentsColumnType-1
 		arrayIndexSegmentLastColumn = arrayIndexSegmentLast
-		arrayIndexSegmentAdjacentColumn = arrayNumberOfSegments-2
+		arrayIndexSegmentAdjacentColumn = arrayIndexSegmentLastColumn-1
 	elif(useSANIfeatures):
 		arrayIndexSegmentLast = arrayNumberOfSegments-1
 
 	'''
 	if(useInference):	#no restrictions with useBenchmarkDefaultsEvalTestSet;
 		#arrayNumberOfSegments must be <= numSeedTokens (eg with numSeedTokens = 5, segment budget = 5)
-		#absolute minimum, for useSANIcolumns (and useSANIfeaturesAndColumns with arrayNumberOfSegmentsColumnDistance>1), arrayNumberOfSegments must be significantly less than numSeedTokens
+		#absolute minimum, for useSANIcolumns (and useSANIfeaturesAndColumns with arrayNumberOfSegmentsColumnType>1), arrayNumberOfSegments must be significantly less than numSeedTokens
 		assert arrayNumberOfSegments <= numSeedTokensInference	
 	'''
 	
 	if(inferenceLeakyIntegrateAndFire):
-		arrayNumberOfSegments += inferenceLeakyIntegrateAndFireSomaSegmentCount	#reserve the final neuron-array segment for the soma activation level
 		arrayIndexSegmentSoma = arrayNumberOfSegments-1
+		if(inferenceLeakyIntegrateAndFireHasFeatureDendrites):
+			arrayIndexSegmentLast = arrayIndexSegmentSoma - inferenceLeakyIntegrateAndFireSomaSegmentCount	#last feature dendrite that propagates into the soma
 		algorithmMatrixSANImethod = "leakyIntegrateAndFire"
 		enforceSequentialActivation = False
 		enforceAllSegmentsMustBeActiveFeatureSegmentsOnly = False
@@ -2084,7 +2130,7 @@ if(optimisationInferenceChunks):
 	inferenceChunksOutputDirectory = None	#None: retain run snapshots, logs and counts in a new system temporary directory; otherwise use this existing directory
 	inferenceChunksWorkerThreads = 1	#one Torch/BLAS compute thread per process
 if(optimisationInferenceWorkers):
-	inferenceWorkersCount = 6	#default: 8	#orig: 8	#limit concurrent inference processes to balance memory use and throughput	#with 400k training samples, inferenceContextLikelihood=True/False: 4/8
+	inferenceWorkersCount = 12	#default: 8	#orig: 8	#limit concurrent inference processes to balance memory use and throughput	#with 400k training samples, inferenceContextLikelihood=True/False: 4/8
 if(optimisationInferenceChunks or optimisationInferenceWorkers):
 	inferenceChunksZero = 0
 	inferenceChunksOne = 1
@@ -2178,7 +2224,7 @@ inferenceFeatureSegmentWeightInvalidConfiguration = "Feature segment weighting r
 inferenceFeatureSegmentWeightInvalidParameter = "Feature segment weight must be a finite number >= 1"
 inferenceFeatureSegmentWeightInvalidActivation = "Feature segment weighting requires finite non-negative floating-point sparse LIF activation with the configured segment layout"
 if(inferenceFeatureSegmentWeighting):
-	if(executionMode != "inference" or not inferenceLeakyIntegrateAndFire or not useSANIfeaturesAndColumns or useTrainDuringInference or inferenceTrainFirstSequences or arrayNumberOfSegmentsColumnDistance <= inferenceFeatureSegmentWeightZero or arrayNumberOfSegmentsFeatureDistance <= inferenceFeatureSegmentWeightZero):
+	if(executionMode != "inference" or not inferenceLeakyIntegrateAndFire or not useSANIfeaturesAndColumns or useTrainDuringInference or inferenceTrainFirstSequences or arrayNumberOfSegmentsColumnType <= inferenceFeatureSegmentWeightZero or arrayNumberOfSegmentsFeatureType <= inferenceFeatureSegmentWeightZero):
 		raise RuntimeError(inferenceFeatureSegmentWeightInvalidConfiguration)
 	if(type(inferenceFeatureSegmentWeight) not in (int, float) or not math.isfinite(inferenceFeatureSegmentWeight) or inferenceFeatureSegmentWeight < inferenceFeatureSegmentWeightMinimum):
 		raise ValueError(inferenceFeatureSegmentWeightInvalidParameter)
@@ -2218,7 +2264,7 @@ if(inferenceContextLikelihood):
 
 	if(executionMode != inferenceContextLikelihoodExecutionMode or not useDefaultsV2 or not useModalityNLP or not inferenceLeakyIntegrateAndFire or not useSANIfeaturesAndColumns or (multipleDendriticBranches and not useTargetRoutedBranches and not (useContextRoutedBranches and contextRoutedBranchesShared)) or not enforceDirectConnectionsSANI or (inferenceBeamSearch and not inferenceBeamSearchLikelihood) or (predictionEnsureConnectedToPreviousPredictionStrict and inferenceInferMissingFeatures) or auxiliaryNeurons or useTrainDuringInference or inferenceTrainFirstSequences or inferenceConnectionsStrengthBoolean or not trainConnectionStrengthNormaliseWrtContextLength or trainConnectionStrengthIncreaseColumnInternal or trainConnectionStrengthPOSdependence or trainConnectionStrengthLimitMax or trainConnectionStrengthLimitTanh or inferenceConnectionStrengthPOSdependence or SANIfeaturesLinkFirstSegmentToAllPriorTrainSeqTokens or algorithmMatrixSANIenforceRequirement != inferenceContextLikelihoodRequiredSANI or useGPUdense or (useGPUsparse and not useGPUstockSparseTensorDriver) or printInferenceTop1AccuracyBitsPerByte):
 		raise RuntimeError(inferenceContextLikelihoodInvalidConfiguration)
-	inferenceContextLikelihoodHistoryLength = arrayNumberOfSegmentsFeatureDistance + inferenceLeakyIntegrateAndFireSomaSegmentCount
+	inferenceContextLikelihoodHistoryLength = arrayNumberOfSegmentsFeatureType * arrayNumberOfFeaturesPerFeatureTypeSegment
 	for inferenceContextLikelihoodWeight in (inferenceContextLikelihoodPriorWeight, inferenceContextLikelihoodContextWeight):
 		if(type(inferenceContextLikelihoodWeight) not in (int, float) or not math.isfinite(inferenceContextLikelihoodWeight) or not inferenceContextLikelihoodZero <= inferenceContextLikelihoodWeight <= inferenceContextLikelihoodOne):
 			raise ValueError(inferenceContextLikelihoodInvalidParameters)
@@ -2253,7 +2299,7 @@ if(inferenceContextLikelihood):
 			if(type(inferenceLikelihoodCalibrationExponent) not in (int, float) or not math.isfinite(inferenceLikelihoodCalibrationExponent) or not inferenceLikelihoodCalibrationMinimumExponent < inferenceLikelihoodCalibrationExponent <= inferenceLikelihoodCalibrationMaximumExponent):
 				raise ValueError(inferenceLikelihoodCalibrationInvalidExponent)
 		if(inferenceColumnLikelihood):
-			if(not inferenceContextLikelihood or not useSANIfeaturesAndColumns or arrayNumberOfSegmentsColumnDistance <= inferenceColumnLikelihoodZero or (multipleDendriticBranches and not useTargetRoutedBranches and not (useContextRoutedBranches and contextRoutedBranchesShared))):
+			if(not inferenceContextLikelihood or not useSANIfeaturesAndColumns or arrayNumberOfSegmentsColumnType <= inferenceColumnLikelihoodZero or (multipleDendriticBranches and not useTargetRoutedBranches and not (useContextRoutedBranches and contextRoutedBranchesShared))):
 				raise RuntimeError(inferenceColumnLikelihoodInvalidConfiguration)
 			if(type(inferenceColumnLikelihoodWeight) not in (int, float) or not math.isfinite(inferenceColumnLikelihoodWeight) or not inferenceColumnLikelihoodZero <= inferenceColumnLikelihoodWeight <= inferenceColumnLikelihoodOne):
 				raise ValueError(inferenceColumnLikelihoodInvalidWeight)
@@ -2513,7 +2559,7 @@ if(optimiseTrainSequenceBatch):
 			raise ValueError(trainSequenceBatchInvalidLimit)
 
 if(optimiseTrainFusedSequenceUpdates):
-	if(not useSANI or not useSANIfeaturesAndColumns or not useSANIfeaturesAndColumnsInternal or arrayNumberOfSegmentsColumnDistance < trainSequenceBatchOne or arrayNumberOfSegmentsFeatureDistance < trainSequenceBatchOne or trainConnectionStrengthIncreaseColumnInternal or trainConnectionStrengthPOSdependence or trainConnectionStrengthLimitMax or trainConnectionStrengthLimitTanh or SANIfeaturesLinkFirstSegmentToAllPriorTrainSeqTokens or SANIcolumnsLinkFirstSegmentToAllPriorTrainSeqTokens or not conceptColumnsDelimitByPOS):
+	if(not useSANI or not useSANIfeaturesAndColumns or not useSANIfeaturesAndColumnsInternal or arrayNumberOfSegmentsColumnType < trainSequenceBatchOne or arrayNumberOfSegmentsFeatureType < trainSequenceBatchOne or trainConnectionStrengthIncreaseColumnInternal or trainConnectionStrengthPOSdependence or trainConnectionStrengthLimitMax or trainConnectionStrengthLimitTanh or SANIfeaturesLinkFirstSegmentToAllPriorTrainSeqTokens or SANIcolumnsLinkFirstSegmentToAllPriorTrainSeqTokens or not conceptColumnsDelimitByPOS):
 		raise RuntimeError(trainOptimisationsInvalidConfiguration)
 if(optimiseTrainConceptMetadata):
 	if(not usePOS or not conceptColumnsDelimitByPOS or not tokeniserSubword or not useDedicatedFeatureListsSubword or not detectReferenceSetDelimitersBetweenNouns or debugTerminateOnConceptColumnsDelimitByPOSwarning or debugTerminateOnConceptColumnsDelimitByPOSerror):
@@ -2850,8 +2896,10 @@ if(printConfiguration):
 		print("SANIfeaturesLinkFirstSegmentToAllPriorTrainSeqTokens:", SANIfeaturesLinkFirstSegmentToAllPriorTrainSeqTokens)
 		print("SANIcolumnsLinkFirstSegmentToAllPriorTrainSeqTokens:", SANIcolumnsLinkFirstSegmentToAllPriorTrainSeqTokens)
 		if(useSANIfeaturesAndColumns):
-			print("arrayNumberOfSegmentsColumnDistance: ", arrayNumberOfSegmentsColumnDistance)
-			print("arrayNumberOfSegmentsFeatureDistance: ", arrayNumberOfSegmentsFeatureDistance)
+			print("arrayNumberOfSegmentsColumnType: ", arrayNumberOfSegmentsColumnType)
+			print("arrayNumberOfSegmentsFeatureType: ", arrayNumberOfSegmentsFeatureType)
+			print("arrayNumberOfColumnsPerColumnTypeSegment: ", arrayNumberOfColumnsPerColumnTypeSegment)
+			print("arrayNumberOfFeaturesPerFeatureTypeSegment: ", arrayNumberOfFeaturesPerFeatureTypeSegment)
 		print("arrayNumberOfSegments: ", arrayNumberOfSegments)
 		print("algorithmMatrixSANImethod: ", algorithmMatrixSANImethod)
 		if(inferenceLeakyIntegrateAndFire or algorithmMatrixSANImethod=="enforceActivationAcrossSegments"):

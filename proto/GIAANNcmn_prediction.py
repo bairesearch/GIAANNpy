@@ -22,6 +22,7 @@ import time
 import math
 
 from GIAANNcmn_globalDefs import *
+import GIAANNcmn_segmentDistances as segmentDistances
 if(inferenceUpgradeReadout):
 	import GIAANNcmn_predictionUpgrades
 if(inferenceUpgradePrefixOnlyEvaluation):
@@ -914,7 +915,7 @@ def activateSeedPredictionSegments(globalFeatureNeuronsActivation, conceptColumn
 					raise RuntimeError("activateSeedPredictionSegments error: algorithmMatrixSANIenforceRequirement is invalid")
 				if(algorithmMatrixSANIenforceRequirement=="enforceAllSegmentsMustBeActive" or enforceSequentialActivation):
 					if(enforceActivationAcrossSegmentsIgnoreInternalColumn):
-						lastSegmentConstraint = arrayIndexSegmentAdjacentColumn
+						lastSegmentConstraint = segmentDistances.adjacentColumnSegment
 					else:
 						lastSegmentConstraint = arrayIndexSegmentLast
 					segmentIndices = pt.arange(arrayIndexSegmentFirst, lastSegmentConstraint+1, dtype=pt.long, device=globalFeatureNeuronsActivation.device)
