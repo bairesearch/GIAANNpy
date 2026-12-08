@@ -1273,6 +1273,9 @@ def weightInferenceFeatureSegmentInputs(activation):
 	return result
 
 def applyFeatureNeuronsTargetActivationPredict(databaseNetworkObject, globalFeatureNeuronsActivation, globalFeatureConnectionsActivation, featureNeuronsTargetActivation, globalFeatureNeuronsTime=None, sequenceWordIndex=None, sequenceColumnIndex=None, applySegmentActivations=True):
+	if(debugInferenceMaxSegmentsPropagation):
+		# Precomputed target activations, including auxiliary inputs, also pass this boundary.
+		featureNeuronsTargetActivation = limitInferenceSegmentInputs(featureNeuronsTargetActivation)
 	featureNeuronsTargetActivationApplied = featureNeuronsTargetActivation
 	if(inferenceLeakyIntegrateAndFire):
 		if(globalFeatureNeuronsActivation is None or featureNeuronsTargetActivation is None):
@@ -1315,6 +1318,20 @@ def applyFeatureNeuronsTargetActivationPredict(databaseNetworkObject, globalFeat
 			globalFeatureNeuronsTime = updateTimeValuesFromActivation(globalFeatureNeuronsTime, featureNeuronsTargetActivationApplied, sequenceWordIndex, sequenceColumnIndex)
 	result = globalFeatureNeuronsActivation, globalFeatureConnectionsActivation, globalFeatureNeuronsTime
 	return result
+
+def limitInferenceSegmentInputs(activation):
+	# Both enabled ranges are suffixes. Subsequent LIF advances can only move towards their enabled terminals.
+	if(debugInferenceMaxSegmentsPropagation):
+		if(not isinstance(activation, pt.Tensor) or not activation.is_sparse or activation.dim() != inferenceLeakyIntegrateAndFireNeuronTensorRank or activation.sparse_dim() != inferenceLeakyIntegrateAndFireNeuronTensorRank or activation.size(inferenceLeakyIntegrateAndFireSegmentDimension) != arrayNumberOfSegments):
+			raise ValueError(inferenceMaxSegmentsPropagationInvalidTensor)
+		if(inferenceFirstEnabledFeatureSegment > arrayNumberOfSegmentsColumnType or inferenceFirstEnabledColumnSegment > arrayIndexSegmentFirst):
+			activation = activation.coalesce()
+			indices = activation.indices()
+			segments = indices[inferenceLeakyIntegrateAndFireSegmentDimension]
+			enabled = ((segments >= inferenceFirstEnabledColumnSegment) & (segments < arrayNumberOfSegmentsColumnType)) | (segments >= inferenceFirstEnabledFeatureSegment)
+			if(not enabled.all().item()):
+				activation = pt.sparse_coo_tensor(indices[:, enabled], activation.values()[enabled], size=activation.size(), is_coalesced=True)
+	return activation
 
 def processFeatureNeuronsTargetActivationPredict(databaseNetworkObject, globalFeatureNeuronsActivation, globalFeatureConnectionsActivation, featureNeuronsTargetActivation, globalFeatureNeuronsTime=None, sequenceWordIndex=None, sequenceColumnIndex=None):
 	featureNeuronsTargetActivation = transformFeatureNeuronsTargetActivationPredict(featureNeuronsTargetActivation)
@@ -1439,6 +1456,8 @@ def mergeLeakyIntegrateAndFireCurrentSomaActivationKeys(somaActivationFromLastSe
 
 def calculateFeatureNeuronsTargetActivationPredict(featureConnectionsStrength, featureNeuronsActive):
 	result = None
+	if(debugInferenceMaxSegmentsPropagation):
+		featureConnectionsStrength = limitInferenceSegmentInputs(featureConnectionsStrength)
 	if((useGPUcustomSparseTensorDriver or useGPUCPUhybridCustomSparseTensorDriver) and inferenceReviewPatch14NormaliseConnectionInputs and isinstance(featureConnectionsStrength, pt.Tensor) and featureConnectionsStrength.dim() == inferenceLeakyIntegrateAndFireNeuronTensorRank and featureNeuronsActive.dtype == pt.float32 and (featureNeuronsActive.device.type == gpuCustomSparseTensorDriverCPU or (useGPUcustomSparseTensorDriver and featureNeuronsActive.device == featureConnectionsStrength.device)) and not featureNeuronsActive.requires_grad and featureNeuronsActive.shape in ((), (1,)) and sparseDriver.canNormalise(featureConnectionsStrength)):
 		result = sparseDriver.normalise(featureConnectionsStrength, featureNeuronsActive.item())
 	else:

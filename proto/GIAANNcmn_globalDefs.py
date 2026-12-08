@@ -190,6 +190,7 @@ inferenceReportTokenAccuracyConstrainByColumn = False	#default: False	#orig: Fal
 debugMultipleFeaturesAndColumnsPerSegment1 = False
 debugMultipleFeaturesAndColumnsPerSegment2 = False
 debugMultipleFeaturesAndColumnsPerSegment3 = False
+debugInferenceMaxSegmentsPropagation = False
 
 
 #Database folder;
@@ -203,7 +204,7 @@ elif(useDefault):
 	trainMaxSequences = 5000	#dev: 5000, 200000, 1000000 	#default: 5000	  #adjust as needed	#max sequences for train
 	databaseFolderBase = databaseFolderBaseSSD
 elif(useBenchmark):
-	trainMaxSequences = 100000	#10000, 100000, 400000, 800000, 1600000	#5000, 200000, 1000000
+	trainMaxSequences = 1600000	#10000, 100000, 400000, 800000, 1600000	#5000, 200000, 1000000
 	databaseFolderBase = databaseFolderBaseSSD
 elif(useAutoresearch):
 	trainMaxSequences = 50000	#5000
@@ -1662,7 +1663,9 @@ if(useInference):
 		inferenceEvaluateTrainSetDeactivateActivationsSoma = True	#default:True #orig: False	#deactivate soma activations every token (enforce exact timings) - under development (not high performance)
 		if(inferenceEvaluateTestSet or not inferenceEvaluateTrainSetDeactivateActivationsSoma):
 			if(useBenchmarkDefaultsEvalTestSetOptim):
-				inferenceReviewPatch17segmentTimingOptimisation = True
+				inferenceReviewPatch17segmentTimingOptimisation = True	#default: False	#orig: False
+				if(debugInferenceMaxSegmentsPropagation):
+					inferenceReviewPatch17segmentTimingOptimisation = True
 				if(inferenceReviewPatch17segmentTimingOptimisation):
 					inferenceDecrementActivationsSomaPerPredictedToken = 1.0	#default: 1.0
 					inferenceDecrementActivationsLastColumnSegmentPerPredictedColumn = 1.0	#default: 1.0
@@ -1999,6 +2002,22 @@ if(multipleDendriticBranchesBinaryTree):
 		if(arrayNumberOfSegments != multipleDendriticBranchesBinaryTreeDepth):
 			raise RuntimeError("GIAANNcmn_globalDefs error: multipleDendriticBranchesBinaryTreeDepth must equal arrayNumberOfSegments")
 
+if(debugInferenceMaxSegmentsPropagation):
+	inferenceMaxSegmentsPropagationInvalidConfiguration = "Segment propagation limits require static LIF inference with feature and column segments"
+	inferenceMaxSegmentsPropagationInvalidF = "F must be between one and the trained feature segment count"
+	inferenceMaxSegmentsPropagationInvalidC = "C must count between zero and all column segments"
+	inferenceMaxSegmentsPropagationInvalidTensor = "Expected sparse branch, segment, concept, feature coordinates in the trained layout"
+	if(executionMode != "inference" or inferenceTrainFirstSequences or useTrainDuringInference or not inferenceLeakyIntegrateAndFire or not useSANIfeaturesAndColumns):
+		raise ValueError(inferenceMaxSegmentsPropagationInvalidConfiguration)
+	inferenceMaxSegmentsPropagationTypeF = arrayNumberOfSegmentsFeatureType	#number of nearest feature slots, including the soma
+	inferenceMaxSegmentsPropagationTypeC = arrayNumberOfSegmentsColumnType	#nearest column segments, including the internal column when configured
+	if(type(inferenceMaxSegmentsPropagationTypeF) is not int or not inferenceLeakyIntegrateAndFireSomaSegmentCount <= inferenceMaxSegmentsPropagationTypeF <= arrayNumberOfSegmentsFeatureType):
+		raise ValueError(inferenceMaxSegmentsPropagationInvalidF)
+	if(type(inferenceMaxSegmentsPropagationTypeC) is not int or not arrayIndexSegmentFirst <= inferenceMaxSegmentsPropagationTypeC <= arrayNumberOfSegmentsColumnType):
+		raise ValueError(inferenceMaxSegmentsPropagationInvalidC)
+	inferenceFirstEnabledFeatureSegment = arrayNumberOfSegments - inferenceMaxSegmentsPropagationTypeF
+	inferenceFirstEnabledColumnSegment = arrayNumberOfSegmentsColumnType - inferenceMaxSegmentsPropagationTypeC
+
 arrayType = pt.float32	#pt.long	#pt.float32
 
 
@@ -2150,7 +2169,7 @@ if(optimisationInferenceChunks):
 	inferenceChunksOutputDirectory = None	#None: retain run snapshots, logs and counts in a new system temporary directory; otherwise use this existing directory
 	inferenceChunksWorkerThreads = 1	#one Torch/BLAS compute thread per process
 if(optimisationInferenceWorkers):
-	inferenceWorkersCount = 12	#default: 8	#orig: 8	#limit concurrent inference processes to balance memory use and throughput	#with 400k training samples, inferenceContextLikelihood=True/False: 4/8
+	inferenceWorkersCount = 6	#default: 8	#orig: 8	#limit concurrent inference processes to balance memory use and throughput	#with 400k training samples, inferenceContextLikelihood=True/False: 4/8
 if(optimisationInferenceChunks or optimisationInferenceWorkers):
 	inferenceChunksZero = 0
 	inferenceChunksOne = 1
@@ -2920,6 +2939,9 @@ if(printConfiguration):
 			print("arrayNumberOfSegmentsFeatureType: ", arrayNumberOfSegmentsFeatureType)
 			print("arrayNumberOfColumnsPerColumnTypeSegment: ", arrayNumberOfColumnsPerColumnTypeSegment)
 			print("arrayNumberOfFeaturesPerFeatureTypeSegment: ", arrayNumberOfFeaturesPerFeatureTypeSegment)
+			if(debugInferenceMaxSegmentsPropagation):
+				print(f"{inferenceMaxSegmentsPropagationTypeF=}, {inferenceMaxSegmentsPropagationTypeC=}")
+				print(f"{inferenceFirstEnabledFeatureSegment=}, {inferenceFirstEnabledColumnSegment=}")
 		print("arrayNumberOfSegments: ", arrayNumberOfSegments)
 		print("algorithmMatrixSANImethod: ", algorithmMatrixSANImethod)
 		if(inferenceLeakyIntegrateAndFire or algorithmMatrixSANImethod=="enforceActivationAcrossSegments"):

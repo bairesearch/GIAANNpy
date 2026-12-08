@@ -480,6 +480,8 @@ def processConceptWordsInferenceSequence(sequenceObservedColumns, sequenceIndex,
 		globalFeatureNeuronsActivation = createInferenceTransientGlobalFeatureNeuronsProperty(databaseNetworkObject)
 	else:
 		globalFeatureNeuronsActivation = databaseNetworkObject.globalFeatureNeurons[databaseNetworkObject.arrayIndexPropertiesActivationIndex]
+	if(debugInferenceMaxSegmentsPropagation):
+		globalFeatureNeuronsActivation = GIAANNcmn_predictionActivate.limitInferenceSegmentInputs(globalFeatureNeuronsActivation)
 	globalFeatureNeuronsTime = None
 	if(inferenceUseNeuronFeaturePropertiesTime):
 		if(useTrainDuringInference):
