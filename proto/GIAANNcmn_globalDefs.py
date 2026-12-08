@@ -187,6 +187,10 @@ else:
 
 inferenceReportTokenAccuracyConstrainByColumn = False	#default: False	#orig: False
 
+debugMultipleFeaturesAndColumnsPerSegment1 = False
+debugMultipleFeaturesAndColumnsPerSegment2 = False
+debugMultipleFeaturesAndColumnsPerSegment3 = False
+
 
 #Database folder;
 databaseFolderBaseLocal = "../"	#default: "../"
@@ -1542,7 +1546,6 @@ printSequenceTerminalSafeTextEmpty = ""
 
 
 #Debug vars;
-debugMultipleFeaturesAndColumnsPerSegment = False
 
 debugDisableDatabaseFileWrite = False	#skip final database saves and auxiliary dataset exports; per-sequence saves in non-RAM mode are unaffected
 if(debugDisableDatabaseFileWrite):
@@ -1823,14 +1826,25 @@ if(useSANI):
 			useSANIfeatures = False #assign segments by feature proximity to connection target during train
 			useSANIfeaturesAndColumns = True	#assign segments by column proximity first then feature proximity
 
-		if(debugMultipleFeaturesAndColumnsPerSegment):
-			arrayNumberOfColumnsPerColumnTypeSegment = math.floor(numSeedTokensInference / 2)
-			arrayNumberOfFeaturesPerFeatureTypeSegment = math.floor(numSeedTokensInference / 2) 
-			if(inferenceLeakyIntegrateAndFire):
-				arrayNumberOfFeaturesPerFeatureTypeSegment += inferenceLeakyIntegrateAndFireSomaSegmentCount	#existing databases counted only feature dendrites here
+		if(debugMultipleFeaturesAndColumnsPerSegment1):
+			arrayNumberOfColumnsPerColumnTypeSegment = math.floor(numSeedTokensInference / 2)	#4*1=4 [close to 4]
+			arrayNumberOfFeaturesPerFeatureTypeSegment = math.floor(numSeedTokensInference / 2) #4*1+1=5 [close to 5]
+			#if(inferenceLeakyIntegrateAndFire):
+			#	arrayNumberOfFeaturesPerFeatureTypeSegment += inferenceLeakyIntegrateAndFireSomaSegmentCount	#existing databases counted only feature dendrites here
+		elif(debugMultipleFeaturesAndColumnsPerSegment2):
+			arrayNumberOfColumnsPerColumnTypeSegment = math.floor(numSeedTokensInference / 2) // 2	#2*2=4 [close to 4]
+			arrayNumberOfFeaturesPerFeatureTypeSegment = math.floor(numSeedTokensInference / 2) // 2 #2*2=4 [close to 5]
+		elif(debugMultipleFeaturesAndColumnsPerSegment3):
+			arrayNumberOfColumnsPerColumnTypeSegment = math.floor(numSeedTokensInference / 2) // 4	#1*3=3 [close to 4]
+			arrayNumberOfFeaturesPerFeatureTypeSegment = math.floor(numSeedTokensInference / 2) // 2	#2*3=6 [close to 5]
 		else:
 			arrayNumberOfColumnsPerColumnTypeSegment = 1	#default: 1 #orig: 1
 			arrayNumberOfFeaturesPerFeatureTypeSegment = 1	#default: 1 #orig: 1
+		if(inferenceLeakyIntegrateAndFire):
+			if(arrayNumberOfFeaturesPerFeatureTypeSegment > 1):
+				inferenceDecrementActivationsSomaPerPredictedToken = 0.5
+			if(arrayNumberOfColumnsPerColumnTypeSegment > 1):
+				inferenceDecrementActivationsLastColumnSegmentPerPredictedColumn = 0.5
 		if(useSANIfeaturesAndColumns):
 			useSANIfeaturesAndColumnsInternal = True	#default: True	#orig: False	#also include internal columns in column segments (not just external columns)
 			#these are highly dependent on numSeedTokensInference and the specific seed text (ie number of features per column);
@@ -1842,14 +1856,20 @@ if(useSANI):
 				arrayNumberOfSegmentsColumnType = math.floor(numSeedTokensInference / 4) + 1	#orig: + 1	#min number of concept/column segments (if useSANIfeaturesAndColumnsInternal, includes internal column segment)
 				arrayNumberOfSegmentsFeatureType = math.ceil(numSeedTokensInference / 2) + 1 	#number of nearest features to target node
 			elif(SANIfeaturesAndColumnsDistribution=="matchedSegments"):
-				if(debugMultipleFeaturesAndColumnsPerSegment):
+				if(debugMultipleFeaturesAndColumnsPerSegment1):
 					arrayNumberOfSegmentsColumnType = 1
 					arrayNumberOfSegmentsFeatureType = 1
+				elif(debugMultipleFeaturesAndColumnsPerSegment2):
+					arrayNumberOfSegmentsColumnType = 2
+					arrayNumberOfSegmentsFeatureType = 2
+				elif(debugMultipleFeaturesAndColumnsPerSegment3):
+					arrayNumberOfSegmentsColumnType = 3
+					arrayNumberOfSegmentsFeatureType = 3
 				else:
 					arrayNumberOfSegmentsColumnType = math.floor(numSeedTokensInference / 2)
 					arrayNumberOfSegmentsFeatureType = math.floor(numSeedTokensInference / 2)
-			if(inferenceLeakyIntegrateAndFire and not debugMultipleFeaturesAndColumnsPerSegment):
-				arrayNumberOfSegmentsFeatureType += inferenceLeakyIntegrateAndFireSomaSegmentCount	#existing databases counted only feature dendrites here
+					if(inferenceLeakyIntegrateAndFire):
+						arrayNumberOfSegmentsFeatureType += inferenceLeakyIntegrateAndFireSomaSegmentCount	#existing databases counted only feature dendrites here	#this adjustment is only required for "matchedSegments" (as default setting since "add proto GIAANNproto2l1a - start option inferenceLeakyIntegrateAndFire")
 			arrayNumberOfSegments = arrayNumberOfSegmentsColumnType + arrayNumberOfSegmentsFeatureType
 		elif(useSANIcolumns):
 			if(multisentencePredictions):

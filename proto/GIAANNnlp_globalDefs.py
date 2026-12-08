@@ -61,6 +61,9 @@ from GIAANNcmn_globalDefs import inferenceLeakyIntegrateAndFire
 from GIAANNcmn_globalDefs import inferenceUseNextTokenPredictionsOrTargetsToActivateNextColumnFeatures
 from GIAANNcmn_globalDefs import predictionEnsureConnectedToPreviousPredictionStrict, predictionEnsureConnectedToPreviousPrediction, inferenceUpgradeCalibratedVotes
 
+from GIAANNcmn_globalDefs import debugMultipleFeaturesAndColumnsPerSegment1
+from GIAANNcmn_globalDefs import debugMultipleFeaturesAndColumnsPerSegment2
+from GIAANNcmn_globalDefs import debugMultipleFeaturesAndColumnsPerSegment3
 
 
 #Dataset Type;
@@ -932,6 +935,14 @@ if(useBenchmark):
 
 		if(useDefaultsV2):
 			benchmarkAblationText = "-useDefaultsV2" + benchmarkAblationText
+		
+		if(debugMultipleFeaturesAndColumnsPerSegment1):
+			benchmarkAblationText = benchmarkAblationText + "-debugMultipleFeaturesAndColumnsPerSegment1"
+		elif(debugMultipleFeaturesAndColumnsPerSegment2):
+			benchmarkAblationText = benchmarkAblationText + "-debugMultipleFeaturesAndColumnsPerSegment2"
+		elif(debugMultipleFeaturesAndColumnsPerSegment3):
+			benchmarkAblationText = benchmarkAblationText + "-debugMultipleFeaturesAndColumnsPerSegment3"
+		
 	else:
 		#v1 benchmarks;
 		if(multipleDendriticBranchesRandom):
