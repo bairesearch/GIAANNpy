@@ -70,7 +70,7 @@ def prepareContextLikelihoodStep(databaseNetworkObject, sequenceWordIndex):
 
 def recordContextLikelihoodProxySources(databaseNetworkObject, sources, sequenceWordIndex):
 	if(inferenceContextLikelihood):
-		if(not inferenceInferMissingFeatures or predictionEnsureConnectedToPreviousPredictionStrict or not sources):
+		if(not inferenceInferMissingFeatures or (predictionEnsureConnectedToPreviousPredictionStrict and not inferenceStrictMissingFeatureBenchmark) or not sources):
 			raise RuntimeError(inferenceContextLikelihoodInvalidProxies)
 		validateContextLikelihoodState(databaseNetworkObject)
 		combinedConnections = None
@@ -158,7 +158,10 @@ def scoreContextLikelihoodCandidates(databaseNetworkObject, columnIndices, featu
 		result = columnIndices, featureIndices, activationValues
 		if(columnIndices is not None and columnIndices.numel() > inferenceContextLikelihoodZero):
 			counts = gatherContextLikelihoodCounts(databaseNetworkObject, columnIndices, featureIndices)
-			frequencies = gatherContextLikelihoodFrequencies(databaseNetworkObject, columnIndices, featureIndices)
+			if(inferenceUpgradeGradedSoma and inferenceUpgradeObservedSources and not databaseNetworkObject.contextLikelihoodColumnOrigins):
+				frequencies = gatherGradedSomaFrequencies(databaseNetworkObject, columnIndices, featureIndices)
+			else:
+				frequencies = gatherContextLikelihoodFrequencies(databaseNetworkObject, columnIndices, featureIndices)
 			if((predictionEnsureConnectedToPreviousPrediction and (counts[inferenceContextLikelihoodZero] <= inferenceContextLikelihoodZero).any()) or (frequencies <= inferenceContextLikelihoodZero).any()):
 				raise RuntimeError(inferenceContextLikelihoodInvalidEvidence)
 			baseProbabilities = frequencies / frequencies.sum()
@@ -178,6 +181,9 @@ def scoreContextLikelihoodCandidates(databaseNetworkObject, columnIndices, featu
 				if(inferenceContextRoutedBranchesCounts):
 					import GIAANNcmn_contextRoutedBranchesCounts
 					scores = GIAANNcmn_contextRoutedBranchesCounts.scoreCandidates(databaseNetworkObject, columnIndices, featureIndices, scores)
+			if(inferenceUpgradeGradedSoma):
+				# Scale the response of the physical neuron before any subword pooling.
+				scores *= GIAANNcmn_predictionConstraints.calculateGradedSomaWeights(activationValues)
 			if(not pt.isfinite(scores).all() or (scores <= inferenceContextLikelihoodZero).any()):
 				raise RuntimeError(inferenceContextLikelihoodInvalidEvidence)
 			result = columnIndices, featureIndices, scores
@@ -197,6 +203,20 @@ def gatherContextLikelihoodCounts(databaseNetworkObject, columnIndices, featureI
 					positions = pt.searchsorted(keys, candidateKeys).clamp(max=keys.numel() - inferenceContextLikelihoodOne)
 					present = keys[positions] == candidateKeys
 					result[offset, present] = counts[positions[present]]
+	else:
+		raise RuntimeError(inferenceContextLikelihoodInvalidState)
+	return result
+
+
+def gatherGradedSomaFrequencies(databaseNetworkObject, columnIndices, featureIndices):
+	if(inferenceUpgradeGradedSoma):
+		# Read the same physical counts in one batch across the wider active set.
+		index = databaseNetworkObject.observedSourceIndex
+		keys = index.encode(columnIndices.to(pt.int64).cpu().numpy(), featureIndices.to(pt.int64).cpu().numpy())
+		positions = index.keys.searchsorted(keys)
+		if((positions >= index.keys.size).any() or (index.keys[positions] != keys).any()):
+			raise RuntimeError(inferenceContextLikelihoodInvalidEvidence)
+		result = pt.as_tensor(index.counts[positions], dtype=pt.float64, device=columnIndices.device)
 	else:
 		raise RuntimeError(inferenceContextLikelihoodInvalidState)
 	return result

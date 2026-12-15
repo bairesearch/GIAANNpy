@@ -448,7 +448,10 @@ def filterCandidatesByLeakyIntegrateAndFireSomaActivationThreshold(columnIndices
 			filteredFeatureIndices = None
 			filteredActivationValues = None
 		else:
-			activeMask = activationValues >= inferenceLeakyIntegrateAndFireSomaActivationThreshold
+			if(inferenceUpgradeGradedSoma):
+				activeMask = activationValues > inferenceGradedSomaMinimumActivation
+			else:
+				activeMask = activationValues >= inferenceLeakyIntegrateAndFireSomaActivationThreshold
 			if(activeMask.sum().item() == 0):
 				filteredColumnIndices = None
 				filteredFeatureIndices = None
@@ -584,6 +587,9 @@ def calculateSelectionActivationDistribution(databaseNetworkObject, stateFeature
 			columnIndices, featureIndices, activationValues = GIAANNcmn_predictionConstraints.filterColumnFeatureCandidatesByConnectedColumns(columnIndices, featureIndices, activationValues, connectedColumnsTensor, connectedColumnsFeatures)
 		if(columnIndices is not None and applyConstraintFilter):
 			columnIndices, featureIndices, activationValues = GIAANNcmn_predictionConstraints.filterColumnFeatureCandidatesByConstraint(databaseNetworkObject, columnIndices, featureIndices, activationValues, constraintState)
+		if(inferenceUpgradeGradedSoma and not inferenceContextLikelihood and columnIndices is not None):
+			# Without context likelihood, the soma activation itself is the candidate score.
+			activationValues = activationValues * GIAANNcmn_predictionConstraints.calculateGradedSomaWeights(activationValues)
 		if(inferenceReviewPatch15TokenTransitionPrior and columnIndices is not None):
 			columnIndices, featureIndices, activationValues = GIAANNcmn_predictionTokenPrior.scoreLIFCandidatesWithTokenPrior(databaseNetworkObject, columnIndices, featureIndices, activationValues, constraintState)
 	return columnIndices, featureIndices, activationValues

@@ -548,6 +548,15 @@ if(modalityName=="NLP"):
 	from GIAANNnlp_globalDefs import *
 elif(modalityName=="OR"):
 	from GIAANNor_globalDefs import *
+	inferenceUpgradeBindUntrainedSource = False
+
+inferenceUpgradeGradedSoma = True	#default: True	#orig: False	#weight each connected neuron's vote continuously by its positive soma activation
+if(inferenceUpgradeBindUntrainedSource and inferenceInferMissingFeatures):
+	upgradeConflictingSourceOptions = "inferenceUpgradeBindUntrainedSource and inferenceInferMissingFeatures are mutually exclusive"
+	raise RuntimeError(upgradeConflictingSourceOptions)
+
+# Only the explicit benchmark comparison may use semantic donor evidence with the strict reranker.
+inferenceStrictMissingFeatureBenchmark = inferenceUpgradeCalibratedVotes and predictionEnsureConnectedToPreviousPredictionStrict and inferenceInferMissingFeatures and inferenceInferMissingFeaturesSemantic
 		
 
 #database folder finalise;
@@ -2301,7 +2310,7 @@ if(inferenceContextLikelihood):
 	inferenceContextLikelihoodProxyWeightTolerance = 1e-6
 	inferenceContextLikelihoodInvalidParameters = "Context likelihood weights must be finite and within [0, 1], smoothing must be finite and positive, and the frequency cache limit must be a positive integer"
 
-	if(executionMode != inferenceContextLikelihoodExecutionMode or not useDefaultsV2 or not useModalityNLP or not inferenceLeakyIntegrateAndFire or not useSANIfeaturesAndColumns or (multipleDendriticBranches and not useTargetRoutedBranches and not (useContextRoutedBranches and contextRoutedBranchesShared)) or not enforceDirectConnectionsSANI or (inferenceBeamSearch and not inferenceBeamSearchLikelihood) or (predictionEnsureConnectedToPreviousPredictionStrict and inferenceInferMissingFeatures) or auxiliaryNeurons or useTrainDuringInference or inferenceTrainFirstSequences or inferenceConnectionsStrengthBoolean or not trainConnectionStrengthNormaliseWrtContextLength or trainConnectionStrengthIncreaseColumnInternal or trainConnectionStrengthPOSdependence or trainConnectionStrengthLimitMax or trainConnectionStrengthLimitTanh or inferenceConnectionStrengthPOSdependence or SANIfeaturesLinkFirstSegmentToAllPriorTrainSeqTokens or algorithmMatrixSANIenforceRequirement != inferenceContextLikelihoodRequiredSANI or useGPUdense or (useGPUsparse and not useGPUstockSparseTensorDriver) or printInferenceTop1AccuracyBitsPerByte):
+	if(executionMode != inferenceContextLikelihoodExecutionMode or not useDefaultsV2 or not useModalityNLP or not inferenceLeakyIntegrateAndFire or not useSANIfeaturesAndColumns or (multipleDendriticBranches and not useTargetRoutedBranches and not (useContextRoutedBranches and contextRoutedBranchesShared)) or not enforceDirectConnectionsSANI or (inferenceBeamSearch and not inferenceBeamSearchLikelihood) or (predictionEnsureConnectedToPreviousPredictionStrict and inferenceInferMissingFeatures and not inferenceStrictMissingFeatureBenchmark) or auxiliaryNeurons or useTrainDuringInference or inferenceTrainFirstSequences or inferenceConnectionsStrengthBoolean or not trainConnectionStrengthNormaliseWrtContextLength or trainConnectionStrengthIncreaseColumnInternal or trainConnectionStrengthPOSdependence or trainConnectionStrengthLimitMax or trainConnectionStrengthLimitTanh or inferenceConnectionStrengthPOSdependence or SANIfeaturesLinkFirstSegmentToAllPriorTrainSeqTokens or algorithmMatrixSANIenforceRequirement != inferenceContextLikelihoodRequiredSANI or useGPUdense or (useGPUsparse and not useGPUstockSparseTensorDriver) or printInferenceTop1AccuracyBitsPerByte):
 		raise RuntimeError(inferenceContextLikelihoodInvalidConfiguration)
 	inferenceContextLikelihoodHistoryLength = arrayNumberOfSegmentsFeatureType * arrayNumberOfFeaturesPerFeatureTypeSegment
 	for inferenceContextLikelihoodWeight in (inferenceContextLikelihoodPriorWeight, inferenceContextLikelihoodContextWeight):
@@ -2349,7 +2358,10 @@ else:
 	inferenceColumnLikelihood = False
 	inferenceLikelihoodCalibration = False
 	
-if(inferenceColumnConstraintsAllowExternalPrimeConceptTransitions):
+if(inferenceUpgradeBindUntrainedSource):
+	# The next observed input can be in a different column from the previously selected copy.
+	patchInferenceUseNextTokenTargets = True
+elif(inferenceColumnConstraintsAllowExternalPrimeConceptTransitions):
 	patchInferenceUseNextTokenTargets = False	#not required
 else:
 	patchInferenceUseNextTokenTargets = False	#optional	#orig: False	#teacher-forced propagation uses the exact target neuron without prediction-only column constraints
@@ -2568,6 +2580,17 @@ else:
 
 
 #precondition checks:
+if(inferenceUpgradeBindUntrainedSource):
+	upgradeInvalidNativeInference = "Source binding requires calibrated, single-branch, teacher-forced NLP inference without beam search or lag-specific training."
+	if(not inferenceUpgradeCalibratedVotes or not inferenceContextLikelihood or inferenceUseNextTokenPredictionsOrTargetsToActivateNextColumnFeatures or multipleDendriticBranches or inferenceBeamSearch or trainUpgradeLearnEightLagInputs):
+		raise RuntimeError(upgradeInvalidNativeInference)
+inferenceGradedSomaInvalidConfiguration = "Graded soma activation requires single-branch NLP LIF inference without beam search or lag-specific training."
+if(inferenceUpgradeGradedSoma):
+	if(not useModalityNLP or not inferenceLeakyIntegrateAndFire or multipleDendriticBranches or inferenceBeamSearch or trainUpgradeLearnEightLagInputs):
+		raise RuntimeError(inferenceGradedSomaInvalidConfiguration)
+	inferenceGradedSomaMinimumActivation = 0.0
+	inferenceGradedSomaThresholdSquared = inferenceLeakyIntegrateAndFireSomaActivationThreshold ** 2
+	inferenceGradedSomaInvalidActivation = "Graded soma weights require finite positive soma activations."
 if(inferenceContextLikelihood):
 	if(inferenceReviewPatch15TokenTransitionPrior or not inferenceReviewPatch16TokenAggregation):
 		raise RuntimeError(inferenceContextLikelihoodInvalidConfiguration)

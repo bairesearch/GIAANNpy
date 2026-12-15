@@ -294,6 +294,29 @@ class SequenceReadout:
 		return result
 
 
+def bindUntrainedSource(database, column, feature):
+	result = column
+	if(inferenceUpgradeBindUntrainedSource):
+		if(not upgradeZero <= column < database.c or not upgradeZero <= feature < database.f):
+			raise ValueError(upgradeInvalidSource)
+		if(feature != featureIndexPrimeConceptNeuron):
+			index = database.observedSourceIndex
+			key = index.encode(np.int64(column), np.int64(feature))
+			position = index.keys.searchsorted(key)
+			if(position == index.keys.size or index.keys[position] != key):
+				# The word has been observed. Select a physical copy before its next activation.
+				_, candidates, weights = observedSources.observe(index, database.upgradeReadout.posterior, int(feature), upgradeSourceWidth, inferenceBeamSearchObservedSourcePoolWeight, inferenceBeamSearchObservedSourcePriorWeight)
+				eligible = np.flatnonzero(index.keys[candidates] % upgradeTwo == upgradeZero)
+				if(eligible.size):
+					winner = candidates[eligible[weights[eligible].argmax()]]
+					result, winnerFeature = index.decode(winner)
+					if(winnerFeature != feature):
+						raise RuntimeError(upgradeInvalidSource)
+	else:
+		raise RuntimeError(upgradeInvalidConfiguration)
+	return result
+
+
 def traversedContact(row, source, destination):
 	result = None
 	if((inferenceUpgradeFacilitateRecentSynapsesAndFillAbstentions or inferenceUpgradeAdaptLocalAndObservedSourceWeights or inferenceUpgradeCalibratedVotes) and source is not None and destination is not None):

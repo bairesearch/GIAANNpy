@@ -639,11 +639,14 @@ inferenceInferMissingFeaturesSemanticDisabledError = "Semantic missing-feature i
 if(useDefaultsV2):
 	if(predictionEnsureConnectedToPreviousPredictionStrict or inferenceUpgradeCalibratedVotes):
 		inferenceInferMissingFeatures = False
+		inferenceUpgradeBindUntrainedSource = False
 	else:
 		inferenceInferMissingFeatures = True	#default: True	#orig: False	#Auxiliary method #2	#this breaks a strict interpretation of predictionEnsureConnectedToPreviousPrediction=True
+		inferenceUpgradeBindUntrainedSource = False	#default: False #orig: False
 	auxiliaryNeurons = False	#default: False	#orig: False
 else:
 	inferenceInferMissingFeatures = False
+	inferenceUpgradeBindUntrainedSource = False
 	auxiliaryNeurons = False
 inferenceInferMissingFeaturesSemanticAdaptiveSupplement = False
 if(inferenceInferMissingFeatures):

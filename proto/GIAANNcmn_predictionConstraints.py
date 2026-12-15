@@ -143,6 +143,16 @@ def filterColumnFeatureCandidatesByConnectedColumns(columnIndices, featureIndice
 	indexTensor = pt.tensor(selectedIndices, dtype=pt.long, device=columnIndices.device)
 	return columnIndices.index_select(0, indexTensor), featureIndices.index_select(0, indexTensor), activationValues.index_select(0, indexTensor)
 
+def calculateGradedSomaWeights(activationValues):
+	if(inferenceUpgradeGradedSoma):
+		if(not pt.isfinite(activationValues).all() or (activationValues <= inferenceGradedSomaMinimumActivation).any()):
+			raise ValueError(inferenceGradedSomaInvalidActivation)
+		squaredVoltage = activationValues.to(pt.float64).square()
+		weights = squaredVoltage / (squaredVoltage + inferenceGradedSomaThresholdSquared)
+	else:
+		raise RuntimeError(inferenceGradedSomaInvalidConfiguration)
+	return weights
+
 def aggregateSparseColumnFeatureValues(sparseTensor, maxFeatures, requiredColumnFeatureKeys=None):
 	aggregatedColumns = None
 	aggregatedFeatures = None
