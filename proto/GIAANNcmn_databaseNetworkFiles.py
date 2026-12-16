@@ -665,6 +665,9 @@ def loadObservedColumnSourceFeatureConnectionsTensor(databaseNetworkObject, conc
 	tensor = adjustBranchDimensions(tensor, tensorName, expectedRank=5)
 	if(debugLimitFeatures):
 		tensor = GIAANNcmn_debug.applyDebugLimitFeatureConnectionsSourceTensor(tensor, databaseNetworkObject.c, databaseNetworkObject.f, tensorName)
+	if(trainContinuouslyPruneLowConnections and databaseNetworkObject.inferenceMode):
+		import GIAANNcmn_trainPruneLowConnections
+		tensor = GIAANNcmn_trainPruneLowConnections.calibratePrunedSource(tensor)
 	if(ensureCurrentSizeOnLoad):
 		tensor = ensureFeatureConnectionsSourceTensorCurrentSize(tensor, databaseNetworkObject.c, databaseNetworkObject.f, tensorName)
 	return tensor

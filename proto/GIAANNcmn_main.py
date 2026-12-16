@@ -282,6 +282,9 @@ def executeMode(inferenceMode):
 	if(not inferenceMode):
 		if(modalityName=="NLP" and auxiliaryNeurons and auxiliaryNeuronsAuto):
 			GIAANNnlp_main.trainAutoAuxiliaryNeuronsEnd(databaseNetworkObject)
+		if(trainContinuouslyPruneLowConnections):
+			import GIAANNcmn_trainPruneLowConnections
+			GIAANNcmn_trainPruneLowConnections.pruneDatabase(databaseNetworkObject)
 
 	if(not inferenceMode or inferenceTrainFirstSequences):
 		if(useSaveData and not debugDisableDatabaseFileWrite):

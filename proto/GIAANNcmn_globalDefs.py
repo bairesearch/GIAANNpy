@@ -56,7 +56,7 @@ elif(useDefault):
 elif(useBenchmark):
 	executionMode = "inference"	#optional: "train/"inference"/"trainAndInference"
 elif(useAutoresearch):
-	executionMode = "trainAndInference"
+	executionMode = "train"
 elif(useDrawNetworkIndependently):
 	executionMode = "train"	#default: "train" or "trainAndInference" #set to the execution mode the network was trained on
 elif(useTrainDuringInference):
@@ -204,7 +204,7 @@ elif(useDefault):
 	trainMaxSequences = 5000	#dev: 5000, 200000, 1000000 	#default: 5000	  #adjust as needed	#max sequences for train
 	databaseFolderBase = databaseFolderBaseSSD
 elif(useBenchmark):
-	trainMaxSequences = 1600000	#10000, 100000, 400000, 800000, 1600000	#5000, 200000, 1000000
+	trainMaxSequences = 100000	#10000, 100000, 400000, 800000, 1600000	#5000, 200000, 1000000
 	databaseFolderBase = databaseFolderBaseSSD
 elif(useAutoresearch):
 	trainMaxSequences = 50000	#5000
@@ -228,9 +228,31 @@ databaseFolderTemplateDatasetFileNamePattern = "*.*"
 numberEpochs = 1	#default: 1
 
 
+#connection pruning;
+trainContinuouslyPruneLowConnections = False	#default: False	#orig: False	#prune at the end of training and calibrate the retained context during inference
+if(trainContinuouslyPruneLowConnections):
+	trainPruneLowConnectionsBudgetScale = int(54000 * trainMaxSequences/100000)	#maximum delayed entries per square root of trained immediate transitions
+	trainPruneLowConnectionsCalibrationSupport = 32	#reference for the inference gain, independent of the pruning cutoff
+	trainPruneLowConnectionsCalibrationExponent = 2
+	trainPruneLowConnectionsPropertyDimension = 0
+	trainPruneLowConnectionsSegmentDimension = 2	#property, branch, segment, target concept, target feature
+	trainPruneLowConnectionsRank = 5
+	trainPruneLowConnectionsZero = 0
+	trainPruneLowConnectionsOne = 1
+	trainPruneLowConnectionsCPU = "cpu"
+	trainPruneLowConnectionsInvalidConfiguration = "Connection pruning requires single-branch strength-only CPU training with additive proximity weights, separate LIF segments and strict ungrouped direct prediction"
+	trainPruneLowConnectionsInvalidDiskConfiguration = "Disk-backed pruning requires saved training updates, unrestricted feature loading and database writes"
+	trainPruneLowConnectionsInvalidLimit = "Connection pruning requires positive integer budget and calibration parameters and non-negative integer support limits"
+	trainPruneLowConnectionsInvalidState = "Connection pruning requires a loaded training database with finite strengths and an immediate transition for each nonempty source"
+	trainPruneLowConnectionsSummary = "Pruned {removed} of {total} connections with {events} immediate events, delayed budget {budget}, minimum local support {localMinimum}, minimum column support {columnMinimum}"
+	trainPruneLowConnectionsWithinBudget = "No pruning required for {events} immediate events and delayed budget {budget}"
+	if(any(type(value) is not int or value < trainPruneLowConnectionsOne for value in (trainPruneLowConnectionsBudgetScale, trainPruneLowConnectionsCalibrationSupport, trainPruneLowConnectionsCalibrationExponent))):
+		raise ValueError(trainPruneLowConnectionsInvalidLimit)
+
+
 #Dendritic branches;
 if(useTrainDuringInference):
-	trainDendriticBranchesPredictionErrorCorrection = True	#margin-based local synaptic learning; executionMode="inference" retains the architecture without learning
+	trainDendriticBranchesPredictionErrorCorrection = False	#default: False #orig: False	#margin-based local synaptic learning; executionMode="inference" retains the architecture without learning
 else:
 	trainDendriticBranchesPredictionErrorCorrection = False
 if(trainDendriticBranchesPredictionErrorCorrection):
@@ -1271,6 +1293,10 @@ else:
 	optimiseTrainSequenceBatch = False
 if(trainVerifyConnectionNonexistentAcrossBranchesUpgrades):
 	optimiseTrainSequenceBatch = False
+if(trainContinuouslyPruneLowConnections and not storeDatabaseFeatureConnectionsAndColumnFeatureNeuronsInRam and executionMode != "inference" and not useDrawNetworkIndependently):
+	# Disk training saves each sequence. Cache the file index while loading a column's sources.
+	optimiseTrainSequenceBatch = False
+	optimisationGetFeatureConnectionsForSourceFeatureCache = True
 if(optimiseTrainSequenceBatch):
 	trainSequenceBatchSize = 1024	#maximum trained sequences per commit; final partial batches are always committed
 	trainSequenceBatchMaxPendingEntries = 32 * 1024 * 1024	#combined connection/neuron delta entries; reject a single sequence exceeding this bound
@@ -2601,6 +2627,20 @@ if(inferenceContextLikelihood):
 if(inferenceInferMissingFeaturesSemanticAdaptiveSupplement):
 	if(inferenceBeamSearch or multipleDendriticBranches):
 		raise RuntimeError(inferenceSemanticSourceEvidenceInvalidConfiguration)
+
+if(trainContinuouslyPruneLowConnections):
+	if(not useModalityNLP or not arrayIndexPropertiesEfficient or not arrayIndexPropertiesStrength or arrayNumberOfPropertiesTrain != trainPruneLowConnectionsOne or multipleDendriticBranches or useTrainDuringInference or inferenceTrainFirstSequences or auxiliaryNeurons):
+		raise RuntimeError(trainPruneLowConnectionsInvalidConfiguration)
+	if(executionMode != "inference" and not useDrawNetworkIndependently):
+		if(deviceDatabase.type != trainPruneLowConnectionsCPU or optimiseTrainConnectionOverlay):
+			raise RuntimeError(trainPruneLowConnectionsInvalidConfiguration)
+		if(not storeDatabaseFeatureConnectionsAndColumnFeatureNeuronsInRam and (not useSaveData or debugDisableDatabaseFileWrite or debugLimitFeatures)):
+			raise RuntimeError(trainPruneLowConnectionsInvalidDiskConfiguration)
+	if(not inferenceLeakyIntegrateAndFire or not useSANI or not useSANIfeaturesAndColumns or not useSANIfeaturesAndColumnsInternal or not enforceDirectConnectionsSANI or not predictionEnsureConnectedToPreviousPredictionStrict or arrayNumberOfFeaturesPerFeatureTypeSegment != trainPruneLowConnectionsOne or trainConnectionsAllowSelfTransitions or SANIfeaturesLinkFirstSegmentToAllPriorTrainSeqTokens):
+		raise RuntimeError(trainPruneLowConnectionsInvalidConfiguration)
+	if(not trainConnectionStrengthNormaliseWrtContextLength or trainConnectionStrengthIncreaseColumnInternal or trainConnectionStrengthPOSdependence or trainConnectionStrengthLimitMax or trainConnectionStrengthLimitTanh):
+		raise RuntimeError(trainPruneLowConnectionsInvalidConfiguration)
+	trainPruneLowConnectionsImmediateStrength = trainConnectionStrengthProximityScale / (trainPruneLowConnectionsOne + trainConnectionStrengthProximityDistanceOffset) ** trainConnectionStrengthProximityExponent
 
 if(useGPUstockSparseTensorDriver and executionMode == "train"):
 	if(not optimisationStoreDatabaseResidentCoordinatesAsInt32 or not optimiseTrainSequenceBatch or not optimiseTrainFusedSequenceUpdates or not optimiseTrainDeferredSourcePreparation or optimisationUseCUDAObservedColumnUpdateKernel):

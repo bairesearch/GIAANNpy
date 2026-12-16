@@ -849,3 +849,10 @@ Codex App GPT-6.3:
 AUTORESEARCH; - examine the GIAANN project including a) its code, b) its paper (including git history), and c) the codex history (including past reviews/experiments), and perform a systematic analysis to identify the likely most promising next research avenues to explore. Especially respect to significantly enhancing the eval test-set accuracy (above 1%):
 	- add option inferenceUpgradeBindUntrainedSource (disabled) - when an observed feature lacks a trained neuron in its assigned concept column, activate the best-supported trained neuron representing the same feature in another column and propagate through its existing connections.
 	- add option inferenceUpgradeGradedSoma (enabled) - replace the binary soma firing threshold during prediction with a continuous activation-dependent weighting function, allowing directly connected subthreshold neurons to contribute proportionally to their activation.
+
+---
+v2v (Codex App GPT-6.3):
+AUTORESEARCH; - add proto GIAANNproto2v1a - start trainContinuouslyPruneLowConnections:
+	- add option trainContinuouslyPruneLowConnections - prune non-direct outgoing connections using a budget proportional to the square root of the total number of direct connection training events, pruning all outgoing column-segment connections from source neurons with the fewest direct outgoing connection training events first, followed by non-direct feature-segment connections, while preserving all direct outgoing connections.
+
+
