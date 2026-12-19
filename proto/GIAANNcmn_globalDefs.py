@@ -105,7 +105,7 @@ if(useQuickExecution):
 elif(useDefault):
 	useBenchmarkDefaultsEvalTestSet = True	#default: True: eval test-set
 elif(useBenchmark):
-	useBenchmarkDefaultsEvalTestSet = True	#default: False/True
+	useBenchmarkDefaultsEvalTestSet = False	#default: False/True
 elif(useAutoresearch):
 	useBenchmarkDefaultsEvalTestSet = True	#default: True: eval test-set
 elif(useDrawNetworkIndependently):
@@ -228,10 +228,21 @@ databaseFolderTemplateDatasetFileNamePattern = "*.*"
 numberEpochs = 1	#default: 1
 
 
+#randomised segment connection training;
+trainRandomSegmentConnectionLearning = False	#default: False	#orig False	#randomly selects outgoing connection target segments to train, excluding direct f connections from random omission
+if(trainRandomSegmentConnectionLearning):
+	trainRandomSegmentConnectionLearningSparsity = 0.5	#probability of skipping each non-direct connection update in a sequence
+	trainRandomSegmentConnectionDimension = 1	#branch, segment, source column, source feature, target column, target feature
+	trainRandomSegmentInactive = 0
+	trainRandomSegmentInvalidDimension = "Expected the training connection segment axis"
+	if(type(trainRandomSegmentConnectionLearningSparsity) not in (int, float) or not 0 <= trainRandomSegmentConnectionLearningSparsity <= 1):
+		raise ValueError("trainRandomSegmentConnectionLearningSparsity must be a finite probability in [0, 1]")
+
+
 #connection pruning;
 trainContinuouslyPruneLowConnections = False	#default: False	#orig: False	#prune at the end of training and calibrate the retained context during inference
 if(trainContinuouslyPruneLowConnections):
-	trainPruneLowConnectionsBudgetScale = int(54000 * trainMaxSequences/100000)	#maximum delayed entries per square root of trained immediate transitions
+	trainPruneLowConnectionsBudgetScale = round(54000 * (trainMaxSequences / 100000) ** 0.5527242)	#conservative estimate with minimal affect on eval set accuracy (0.01%)	#maximum delayed entries per square root of trained immediate transitions
 	trainPruneLowConnectionsCalibrationSupport = 32	#reference for the inference gain, independent of the pruning cutoff
 	trainPruneLowConnectionsCalibrationExponent = 2
 	trainPruneLowConnectionsPropertyDimension = 0
@@ -582,6 +593,8 @@ inferenceStrictMissingFeatureBenchmark = inferenceUpgradeCalibratedVotes and pre
 		
 
 #database folder finalise;
+if(trainRandomSegmentConnectionLearning and useBenchmark):
+	databaseFolderExtension += "-randomSegmentSparsity" + str(float(trainRandomSegmentConnectionLearningSparsity))
 databaseFolder = databaseFolderBase + databaseNameBase + databaseFolderExtension + "/"
 databaseClearScriptName = "clear.sh"
 inferencePromptFile = databaseFolder + inferencePromptFileName
@@ -2025,6 +2038,11 @@ else:
 	algorithmMatrixSANImethod = "NA"
 	arrayIndexSegmentLast = 0
 
+if(trainRandomSegmentConnectionLearning):
+	if(not useSANI or not (useSANIfeatures or useSANIfeaturesAndColumns)):
+		raise ValueError("trainRandomSegmentConnectionLearning requires a feature segment for direct connections")
+	trainRandomSegmentDirectIndex = arrayIndexSegmentSoma if inferenceLeakyIntegrateAndFire else arrayIndexSegmentLast
+
 if(multipleDendriticBranchesBinaryTree):
 	if(not multipleDendriticBranchesRandom):
 		raise RuntimeError("GIAANNcmn_globalDefs error: multipleDendriticBranchesBinaryTree requires multipleDendriticBranchesRandom")
@@ -2735,6 +2753,8 @@ if(inferenceBeamSearchObservedSources):
 	if(not inferenceBeamSearchLikelihood or not inferenceContextLikelihood or not inferenceColumnLikelihood or not tokeniserSubword or not useDedicatedConceptListsSubword or not useDedicatedFeatureListsSubword or inferenceUseNextTokenPredictionsOrTargetsToActivateNextColumnFeatures or multipleDendriticBranches or useTrainDuringInference or inferenceTrainFirstSequences):
 		raise ValueError(inferenceBeamSearchObservedSourceInvalidConfiguration)
 if(printConfiguration): 
+	if(trainRandomSegmentConnectionLearning):
+		print(f"{trainRandomSegmentConnectionLearning=}, {trainRandomSegmentConnectionLearningSparsity=}")
 	if(trainDendriticBranchesPredictionErrorCorrection):
 		print(dendriticCorrectionConfigurationLabel, trainDendriticBranchesPredictionErrorCorrection)
 		print(dendriticCorrectionLearningRateLabel, dendriticCorrectionLearningRate)

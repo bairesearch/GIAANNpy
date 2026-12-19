@@ -24,6 +24,8 @@ if(optimiseTrainFusedSequenceUpdates):
 	import os
 	from torch.utils.cpp_extension import load
 	import GIAANNcmn_trainColumnSteps
+	if(trainRandomSegmentConnectionLearning):
+		import GIAANNcmn_trainRandomSegmentConnections
 	if(useGPUstockSparseTensorDriver):
 		import GIAANNcmn_stockSparseTensorDriver as sparseDriver
 	elif(useGPUCPUhybridCustomSparseTensorDriver):
@@ -50,14 +52,20 @@ def prepare(sequence, concepts, starts, ends):
 		# contributes at most one neuron update per segment. If both upper bounds
 		# fit below dispatch size, use the ordinary batched trainer all the way.
 		useDriverPackets = useGPUstockSparseTensorDriver or (useGPUCPUhybridCustomSparseTensorDriver and max(sequence.fs*(sequence.fs+1), sequence.fs*arrayNumberOfSegments) >= gpuCustomSparseTensorDriverMinEntries)
-		if(useDriverPackets):
+		# Request raw packets so repeated source/target pairs are sampled before coalescing.
+		if(useDriverPackets or trainRandomSegmentConnectionLearning):
 			preparePackets = getExtension().prepareDriverPackets
 		else:
 			preparePackets = getExtension().preparePackets
 		result = preparePackets(optimiseTrainFusedSequenceUpdates, concepts, starts, ends, sequence.conceptIndicesInSequenceObservedTensor, features, steps, proximity, shape, arrayNumberOfSegmentsColumnType, arrayNumberOfFeatureSegmentsForNeuronActivation, arrayNumberOfSegmentsFeatureType, segmentDistances.columnsPerSegment, segmentDistances.featuresPerSegment, trainConnectionsAllowSelfTransitions, debugConnectNodesToNextNodesInSequenceOnly, debugConnectColumnsToNextColumnsInSequenceOnly, trainSequenceBatchZero, trainSequenceBatchOne, trainFusedSourceRank, trainFusedConnectionRank, trainFusedPropertyDimension, trainFusedBranchDimension, trainFusedSegmentDimension, trainFusedBucketDimension, trainFusedTargetConceptDimension, trainFusedTargetFeatureDimension, trainFusedInvalidInput)
-		if(useDriverPackets):
+		if(useDriverPackets or trainRandomSegmentConnectionLearning):
 			neuronKeys, neurons, connectionKeys, connections = result
-			result = neuronKeys, sparseDriver.coalesceTensor(neurons), connectionKeys, sparseDriver.coalesceTensor(connections)
+			if(trainRandomSegmentConnectionLearning):
+				connections = GIAANNcmn_trainRandomSegmentConnections.sampleSparse(connections, trainFusedSegmentDimension)
+			if(useDriverPackets):
+				result = neuronKeys, sparseDriver.coalesceTensor(neurons), connectionKeys, sparseDriver.coalesceTensor(connections)
+			else:
+				result = neuronKeys, neurons.coalesce(), connectionKeys, connections.coalesce()
 	return result
 
 

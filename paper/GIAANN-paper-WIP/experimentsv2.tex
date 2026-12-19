@@ -410,7 +410,7 @@ The tables also include the total number of trained words and tokens. There is a
 
 \Cref{tab:protov2u-oscar-test-top1-accuracy-segmentConnectionDistances} contains Proto v2u OSCAR-2201 Top-1 test-set accuracy for different numbers of columns/features segments (\texttt{c, f}), segment input connection ranges (\texttt{cRange, fRange}; i.e. number of columns/features per segment), and total column/feature segment input connection distances (\texttt{cDist, fDist}), with targets fed as input. The first section of the table shows the updated f values (i.e. including the soma segment) corresponding to the v2l-v2t LIF definition of \texttt{f=4} (i.e. excluding the soma segment). This enables a performance comparison of excluding/including the soma segment in the definition of f. Both sections of the table can be used to measure the benefit of assigning multiple dendritic segments for c/f (i.e. non-linear LIF activations), as compared to a summation across their same input connection distances. All entries use \texttt{inferenceDecrementActivationsSomaPerPredictedToken=0.5} and \texttt{inferenceDecrementActivationsLastColumnSegmentPerPredictedColumn=0.5}, as this is required for  \texttt{fRange > 1} and \texttt{cRange > 1} respectively.
 
-\Cref{tab:protov2u-oscar-test-top1-accuracy-segmentsActive} contains Proto v2u OSCAR-2201 Top-1 test-set accuracy for different numbers of active columns/features segments (\texttt{cAct, fAct}), with targets fed as input.
+\Cref{tab:protov2u-oscar-test-top1-accuracy-segmentsActive} contains Proto v2u OSCAR-2201 Top-1 test-set accuracy for different numbers of active columns/features segments ($C$, $F$), with targets fed as input.
 
 \Cref{fig:protov2j-oscar-test-top1-accuracy-spacyPipelineOptimisations-inferenceConnectionStrengthTypes} graphs the v2j test-set eval results.
 
@@ -621,25 +621,21 @@ An additional set of results were created with \texttt{sentencePredictions=False
 
 \begin{table}[H]
 \centering
-\caption{Proto v2u OSCAR-2201 Top-1 test-set accuracy for different numbers of active columns/features segments (\texttt{cAct, fAct}), with targets fed as input.}
+\caption{Proto v2u OSCAR-2201 Top-1 test-set accuracy for different numbers of active columns/features segments ($C$, $F$), with targets fed as input.}
 \label{tab:protov2u-oscar-test-top1-accuracy-segmentsActive}
-\begin{tabular}{rrrrr}
-\toprule
-\textbf{s} & \textbf{cAct} & \textbf{fAct} & \textbf{sequences} & \textbf{t-1} \\
-\midrule
-8 & 0 & 1 & 1600k & 0.360 \\
-8 & 1 & 1 & 1600k & 0.385 \\
-8 & 2 & 1 & 1600k & 0.415 \\
-8 & 0 & 2 & 1600k & 0.399 \\
-8 & 1 & 2 & 1600k & 0.407 \\
-8 & 2 & 2 & 1600k & 0.421 \\
-8 & 0 & 3 & 1600k & 0.413 \\
-8 & 1 & 3 & 1600k & 0.418 \\
-8 & 2 & 3 & 1600k & 0.424 \\
-8 & 4 & 5 & 1600k & 0.432 \\
-\bottomrule
+\begin{tabular}{cccccccc}
+\hline
+\textbf{s} & \textbf{sequences} & $F$ & $C=0$ & $C=1$ & $C=2$ & $C=3$ & $C=4$ \\
+\hline
+8 & 1600k & \textbf{1} & 0.360 & 0.385 & 0.415 & 0.425 & 0.429 \\
+8 & 1600k & \textbf{2} & 0.399 & 0.407 & 0.421 & 0.428 & 0.431 \\
+8 & 1600k & \textbf{3} & 0.413 & 0.418 & 0.424 & 0.429 & 0.431 \\
+8 & 1600k & \textbf{4} & 0.420 & 0.423 & 0.427 & 0.430 & 0.431 \\
+8 & 1600k & \textbf{5} & 0.423 & 0.426 & 0.428 & 0.430 & 0.432 \\
+\hline
 \end{tabular}
 \end{table}
+
 
 
 \clearpage

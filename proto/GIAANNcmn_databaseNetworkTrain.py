@@ -25,6 +25,8 @@ import GIAANNcmn_segmentDistances as segmentDistances
 import GIAANNcmn_debug
 import GIAANNcmn_sparseTensors
 import GIAANNcmn_inferenceDuringTrain
+if(trainRandomSegmentConnectionLearning):
+	import GIAANNcmn_trainRandomSegmentConnections
 if(patchTrainColumnStepsRepeatedColumns):
 	import GIAANNcmn_trainColumnSteps
 if(optimiseTrainParallelisation2a):
@@ -396,6 +398,9 @@ def processFeaturesActiveTrainDenseConnections(databaseNetworkObject, sequenceOb
 		if(useTrainDuringInference):
 			featureConnectionsActive, featureConnectionsSegmentMask = applyTrainDuringInferenceFeatureConnectionsTargetMask(featureConnectionsActive, featureConnectionsSegmentMask, featureNeuronsTargetMask)
 
+	if(trainRandomSegmentConnectionLearning):
+		featureConnectionsActive, featureConnectionsSegmentMask = GIAANNcmn_trainRandomSegmentConnections.sampleDense(featureConnectionsActive, featureConnectionsSegmentMask)
+
 	featureConnectionsPos = None
 	if(arrayIndexPropertiesPos or (arrayIndexPropertiesStrength and trainConnectionStrengthPOSdependence)):
 		featureConnectionsPos = featureNeuronsPos.view(1, 1, cs, fs, 1, 1).expand(multipleDendriticBranchesNumber, arrayNumberOfSegments, cs, fs, cs, fs)
@@ -538,6 +543,8 @@ def processFeaturesActiveTrainSparseConnections(sequenceObservedColumns, feature
 	if(useContextRoutedBranches):
 		import GIAANNcmn_contextRoutedBranches
 		connectionActiveSparse = GIAANNcmn_contextRoutedBranches.filterTrainingConnections(connectionActiveSparse)
+	if(trainRandomSegmentConnectionLearning):
+		connectionActiveSparse = GIAANNcmn_trainRandomSegmentConnections.sampleSparse(connectionActiveSparse, trainRandomSegmentConnectionDimension)
 	connectionActiveIndices = connectionActiveSparse.indices()
 	connectionActiveValues = connectionActiveSparse.values()
 	if(featureNeuronsWordOrder.device != connectionActiveIndices.device):
