@@ -132,7 +132,6 @@ if(inferenceEvaluateTestSet):
 	else:
 		useBenchmarkDefaultsEvalTestSetOptim = True		#default: True	#orig: False	#higher test-set eval accuracy, but less robustness to hallucination	#recommended for inferenceLeakyIntegrateAndFire
 
-
 if(useDefaultsV2):
 	inferenceLeakyIntegrateAndFire = True	#default: True	#orig: False
 else:
@@ -185,7 +184,11 @@ else:
 		if(inferenceSegmentTimingMultipicativeBiasFactor <= 0.0 or inferenceSegmentTimingMultipicativeBiasFactor > 1.0):
 			raise RuntimeError("GIAANNcmn_globalDefs error: inferenceSegmentTimingMultipicativeBiasFactor must be within (0, 1]")
 
-inferenceReportTokenAccuracyConstrainByColumn = False	#default: False	#orig: False
+inferenceMeasureAccuracyConceptColumnSpecific = False	#default: False	#orig: False	#compares column indices	#require both a token match and the target's assigned concept column for top-1 accuracy
+if(inferenceMeasureAccuracyConceptColumnSpecific):
+	inferenceAccuracyFirstColumnIndex = 0
+	inferenceAccuracyInvalidColumn = "calculateInferencePredictionMatch error: concept column index out of range"
+inferenceReportTokenAccuracyConstrainByColumn = False	#default: False	#legacy inferenceMeasureAccuracyConceptColumnSpecific implementation	#compares column names, which can be missing for prime concept predictions.	#legacy comparison by displayed column name
 
 debugMultipleFeaturesAndColumnsPerSegment1 = False
 debugMultipleFeaturesAndColumnsPerSegment2 = False
@@ -2846,6 +2849,8 @@ if(printConfiguration):
 			if(inferenceSegmentTimingMultipicativeBias):
 				print("inferenceSegmentTimingMultipicativeBiasFactor:", inferenceSegmentTimingMultipicativeBiasFactor)
 		print("inferenceActivationsType:", inferenceActivationsType)
+	if(inferenceMeasureAccuracyConceptColumnSpecific):
+		print("inferenceMeasureAccuracyConceptColumnSpecific:", inferenceMeasureAccuracyConceptColumnSpecific)
 	print("inferenceReportTokenAccuracyConstrainByColumn:", inferenceReportTokenAccuracyConstrainByColumn)
 	print("inferenceReportGroundedAccuracy:", inferenceReportGroundedAccuracy)
 	if(inferenceReportGroundedAccuracy):

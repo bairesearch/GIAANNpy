@@ -186,7 +186,7 @@ def printInferenceTop1Accuracy(databaseNetworkObject, autoresearchExecutionTimeI
 			if(useAutoresearch):
 				printInferenceTop1AccuracyAutoresearchSummary(databaseNetworkObject, "averageTop1Accuracy", predictionAccuracy, autoresearchExecutionTimeInference, autoresearchExecutionTimeTrain)
 			else:
-				if(inferenceReportTokenAccuracyConstrainByColumn):
+				if(inferenceMeasureAccuracyConceptColumnSpecific or inferenceReportTokenAccuracyConstrainByColumn):
 					print("averageTop1Accuracy (col): predictionTokens = ", predictionAccuracy, ", inferenceTokens = ", inferenceAccuracy)
 				else:
 					print("averageTop1Accuracy: predictionTokens = ", predictionAccuracy, ", inferenceTokens = ", inferenceAccuracy)
@@ -1316,6 +1316,10 @@ def calculateInferencePredictionMatch(tokensSequence, sequenceWordIndex, concept
 	#implementation limitation; only works with kf = 1;
 	predictedWord = None
 	predictedColumnName = None
+	if(inferenceMeasureAccuracyConceptColumnSpecific):
+		columnCount = len(databaseNetworkObject.conceptColumnsList)
+		if(not inferenceAccuracyFirstColumnIndex <= targetPreviousColumnIndex < columnCount or (predictionCandidatesAvailable and not inferenceAccuracyFirstColumnIndex <= conceptColumnIndexPred < columnCount)):
+			raise IndexError(inferenceAccuracyInvalidColumn)
 	if(predictionCandidatesAvailable):
 		columnName = databaseNetworkObject.conceptColumnsList[conceptColumnIndexPred]
 		observedColumnFeatureIndex = conceptColumnFeatureIndexPred
@@ -1337,7 +1341,10 @@ def calculateInferencePredictionMatch(tokensSequence, sequenceWordIndex, concept
 			featurePredictionTargetMatch = True
 		elif(targetIsConceptFeature and predictedIsConceptFeature and targetLemma == predictedColumnName and targetColumnName == predictedColumnName):
 			featurePredictionTargetMatch = True
-		if(inferenceReportTokenAccuracyConstrainByColumn and featurePredictionTargetMatch):
+		if(inferenceMeasureAccuracyConceptColumnSpecific):
+			predictedColumnName = columnName
+			featurePredictionTargetMatch = featurePredictionTargetMatch and int(conceptColumnIndexPred) == int(targetPreviousColumnIndex)
+		elif(inferenceReportTokenAccuracyConstrainByColumn and featurePredictionTargetMatch):
 			if(predictedColumnName != targetColumnName):
 				featurePredictionTargetMatch = False
 				#printe("inferenceReportTokenAccuracyConstrainByColumn: featurePredictionTargetMatch=False")
